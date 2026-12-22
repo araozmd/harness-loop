@@ -9,7 +9,7 @@ set -eu
 LC_ALL=C; export LC_ALL
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-TOOL="$ROOT/tools/test-gate.py"
+TOOL="${TEST_GATE_TOOL:-$ROOT/tools/test-gate.py}"   # override: mutation checks
 T="$(mktemp -d 2>/dev/null || mktemp -d -t testgate)"
 trap 'kill $holder 2>/dev/null || true; rm -rf "$T"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -81,20 +81,31 @@ gate >/dev/null 2>&1
 [ "$(runs)" = 8 ] || fail "a new commit reused the old tree's receipt (runs=$(runs))"
 pass "a new tree runs"
 
+# An old receipt (past 12 hours) is not trusted.
+for _r in "$T"/cache/gate-receipts/*.json; do
+  python3 - "$_r" <<'EOF2'
+import json, sys
+r = json.load(open(sys.argv[1])); r["passed_at"] -= 13 * 3600; json.dump(r, open(sys.argv[1], "w"))
+EOF2
+done
+gate >/dev/null 2>&1
+[ "$(runs)" = 9 ] || fail "a receipt older than 12 hours was reused (runs=$(runs))"
+pass "a receipt expires after 12 hours"
+
 # ── a failure is returned as-is and never receipted ─────────────────────────────────────
 git -C "$R" commit -q --allow-empty -m again   # same tree as before? no: allow-empty keeps the tree
 rm -rf "$T/cache/gate-receipts"
 _rc=0; GATE_RC=3 gate >/dev/null 2>&1 || _rc=$?
 [ "$_rc" = 3 ] || fail "the command's exit code was not returned (got $_rc)"
 gate >/dev/null 2>&1
-[ "$(runs)" = 10 ] || fail "a failed run left a receipt (runs=$(runs))"
+[ "$(runs)" = 11 ] || fail "a failed run left a receipt (runs=$(runs))"
 pass "the command's exit code is returned and a red run is never reused"
 
 # ── receipts are per worktree ───────────────────────────────────────────────────────────
 W="$T/wt"
 git -C "$R" worktree add -q "$W" HEAD 2>/dev/null
 HARNESS_DIR="$W/.harness" gate >/dev/null 2>&1
-[ "$(runs)" = 11 ] || fail "a receipt from one worktree was reused in another (runs=$(runs))"
+[ "$(runs)" = 12 ] || fail "a receipt from one worktree was reused in another (runs=$(runs))"
 pass "a receipt is valid only in the worktree that earned it"
 
 # ── slots: full → exit 5 at once with wait 0; a killed holder frees its slot ────────────
