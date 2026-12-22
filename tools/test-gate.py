@@ -424,6 +424,51 @@ def write_receipt(tree, command, seconds):
     os.replace(tmp, path)
 
 
+def claim_identity(tree, command):
+    """Start a real run for this receipt identity: delete its green and record our token.
+
+    Only the LATEST run to start may publish a green (Codex #368): an earlier run that
+    passes after a later one began would otherwise leave a green the later run may refute.
+    Both steps happen under one lock, and so does the publish check, so they never interleave.
+    """
+    token = "%d-%d" % (os.getpid(), time.time_ns())
+    with identity_lock(tree, command):
+        try:
+            os.remove(receipt_path(tree, command))
+        except OSError:
+            pass
+        with open(receipt_path(tree, command) + ".run", "w") as fh:
+            fh.write(token)
+    return token
+
+
+def publish_receipt(tree, command, seconds, token):
+    with identity_lock(tree, command):
+        try:
+            with open(receipt_path(tree, command) + ".run") as fh:
+                latest = fh.read()
+        except OSError:
+            latest = None
+        if latest != token:
+            say("a newer run of this tree started meanwhile; it decides, so no green is recorded")
+            return
+        write_receipt(tree, command, seconds)
+
+
+class identity_lock:
+    def __init__(self, tree, command):
+        self.path = receipt_path(tree, command) + ".lock"
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        os.close(self.fd)
+
+
 # ── run ──────────────────────────────────────────────────────────────────────────────────
 
 def run_gate(command, fresh, base):
@@ -444,13 +489,12 @@ def run_gate(command, fresh, base):
                   % (tree[:12], command, ago(r["passed_at"]), r["seconds"]), flush=True)
             return 0
 
+    token = None
     if tree:
         # A real run is about to decide this tree again: drop the old green first, so a red,
-        # killed or refused run can never fall back to it (Codex #368).
-        try:
-            os.remove(receipt_path(tree, ident))
-        except OSError:
-            pass
+        # killed or refused run can never fall back to it, and claim the identity so only
+        # the latest run may publish (Codex #368).
+        token = claim_identity(tree, ident)
     p, _ = profile()
     slots, jobs = limits(p)
     raw = os.environ.get("HARNESS_TEST_WAIT", "")
@@ -493,7 +537,7 @@ def run_gate(command, fresh, base):
         subprocess.run(["rm", "-rf", work])
     seconds = time.monotonic() - started
     if rc == 0 and tree and clean_tree() == tree:
-        write_receipt(tree, ident, seconds)
+        publish_receipt(tree, ident, seconds, token)
     return rc
 
 

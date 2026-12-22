@@ -205,6 +205,18 @@ gate --base base --command 'sh count.sh' >"$T/o" 2>/dev/null
 grep -q 'green, reused' "$T/o" || fail "the same base did not reuse its own green"
 pass "a receipt covers one resolved base only"
 
+# ── Codex #368 r4: an earlier run that passes after a later one started records nothing ─
+gate --fresh --command 'sh count.sh' >/dev/null 2>&1   # a green on this tree
+HARNESS_TEST_SLOTS=2 gate --fresh --command 'sh count.sh && sleep 2' >/dev/null 2>&1 &   # slow pass
+_slow=$!
+sleep 0.7
+_rc=0; GATE_RC=7 HARNESS_TEST_SLOTS=2 gate --fresh --command 'sh count.sh && sleep 2' >/dev/null 2>&1 || _rc=$?
+wait "$_slow" || fail "the slow passing run failed"
+[ "$_rc" = 7 ] || fail "the later run did not fail (rc $_rc)"
+gate --command 'sh count.sh && sleep 2' >"$T/o" 2>/dev/null || true
+grep -q 'green, reused' "$T/o" && fail "an earlier run's green survived a later red run of the same tree"
+pass "only the latest run of a tree may record its green"
+
 # ── Codex #368 r2: an unreadable diff fails closed; paths are exact ─────────────────────
 _n=$(runs); _rc=0; gate --fresh --base no-such-base --command 'sh count.sh' >/dev/null 2>"$T/e" || _rc=$?
 [ "$_rc" = 2 ] || fail "an unknown --base did not exit 2 (got $_rc)"
