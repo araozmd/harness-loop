@@ -29,6 +29,8 @@ Usage:
   test-gate.py [--fresh] [--command CMD] [--base REF]   run the gate
   test-gate.py --profile [--refresh]                    print (and cache) the machine profile
   test-gate.py --status                                 show who holds the slots
+  --root DIR   test the tree at DIR (default: the tree this copy of the tool lives in;
+               $HARNESS_DIR is never used, since workers point it at the primary checkout)
 
 Exit codes: the test command's own code; 2 usage or no test_command; 5 no slot in time.
 """
@@ -150,10 +152,25 @@ def limits(p):
 
 # ── config ───────────────────────────────────────────────────────────────────────────────
 
+# The tree under test is the one this copy of the tool lives in, or `--root`. Never
+# $HARNESS_DIR: parallel-fix workers point it at the PRIMARY checkout for board writes, and
+# testing that tree would hand a worker the primary's green (Codex #368).
 HERE = os.path.dirname(os.path.abspath(__file__))
-HARNESS_DIR = os.environ.get("HARNESS_DIR") or os.path.dirname(HERE)
-PROJECT_ROOT = (os.path.dirname(HARNESS_DIR) if os.path.basename(HARNESS_DIR) == ".harness"
-                else HARNESS_DIR)
+HARNESS_DIR = PROJECT_ROOT = None
+
+
+def set_root(root):
+    global HARNESS_DIR, PROJECT_ROOT
+    root = os.path.abspath(root)
+    if os.path.basename(root) == ".harness":
+        HARNESS_DIR, PROJECT_ROOT = root, os.path.dirname(root)
+    elif os.path.isfile(os.path.join(root, ".harness", "harness.config.yaml")):
+        HARNESS_DIR, PROJECT_ROOT = os.path.join(root, ".harness"), root
+    else:
+        HARNESS_DIR = PROJECT_ROOT = root
+
+
+set_root(os.path.dirname(HERE))
 
 
 def verification_value(key):
@@ -164,7 +181,7 @@ def verification_value(key):
     except OSError:
         return None
     inside = False
-    for line in lines:
+    for at, line in enumerate(lines):
         if line and not line[0].isspace() and not line.startswith("#"):
             inside = line.split("#")[0].strip() == "verification:"
             continue
@@ -176,8 +193,50 @@ def verification_value(key):
         raw = stripped[len(key) + 1:].strip()
         if raw[:1] in ('"', "'"):
             return yaml_quoted(raw, key)
+        if raw[:1] in ("|", ">"):
+            return yaml_block(raw.split(" #")[0].strip(), lines[at + 1:], key)
         return raw.split(" #")[0].strip()
     return None
+
+
+def yaml_block(indicator, rest, key):
+    """Decode a `|` or `>` block scalar (chomping `-`/`+` allowed), or raise ValueError."""
+    style, chomp = indicator[0], indicator[1:]
+    if chomp not in ("", "-", "+"):
+        raise ValueError("verification.%s: block indicator %r is not supported" % (key, indicator))
+    body, indent = [], None
+    for line in rest:
+        if not line.strip():
+            body.append("")
+            continue
+        width = len(line) - len(line.lstrip(" "))
+        if indent is None:
+            if width <= 2:
+                break
+            indent = width
+        if width < indent:
+            break
+        body.append(line[indent:])
+    while body and body[-1] == "":
+        body.pop()
+    if not body:
+        raise ValueError("verification.%s: empty block scalar" % key)
+    if style == "|":
+        text = "\n".join(body)
+    else:
+        text, para = "", []
+        for b in body:
+            if b == "" or b[:1] == " ":
+                if para:
+                    text += " ".join(para) + "\n"
+                    para = []
+                text += (b + "\n") if b else "\n"
+            else:
+                para.append(b)
+        if para:
+            text += " ".join(para) + "\n"
+        text = text.rstrip("\n")
+    return text if chomp == "-" else text + "\n"
 
 
 def yaml_quoted(raw, key):
@@ -473,6 +532,8 @@ def main(argv):
             mode = "profile"
         elif a == "--status":
             mode = "status"
+        elif a == "--root" and args:
+            set_root(args.pop(0))
         elif a in ("--command", "--base") and args:
             if a == "--command":
                 command = args.pop(0)
