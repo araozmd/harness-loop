@@ -1700,7 +1700,7 @@
         {
           "id": "E99-F194",
           "title": "Machine-aware test gate: machine profile in init, machine-wide test slots across projects, and reuse of a green run on an unchanged clean tree",
-          "status": "in-progress",
+          "status": "in-review",
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
