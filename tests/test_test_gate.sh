@@ -187,6 +187,38 @@ gate --profile | grep -q '999 CPUs' || fail "a fresh cached profile was not used
 gate --profile --refresh | grep -q '999 CPUs' && fail "--refresh did not measure again"
 pass "the profile is cached for a week and --refresh measures again"
 
+# ── Codex #368: a red --fresh run voids the green it replaced ──────────────────────────
+git -C "$R" checkout -q main 2>/dev/null || true
+gate --fresh --command 'sh count.sh' >/dev/null 2>&1 || fail "seed green failed"
+_rc=0; GATE_RC=1 gate --fresh --command 'sh count.sh' >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 1 ] || fail "the red fresh run did not fail"
+_n=$(runs); gate --command 'sh count.sh' >"$T/o" 2>/dev/null || true
+grep -q 'green, reused' "$T/o" && fail "a green was reused after a newer red run on the same tree"
+[ "$(runs)" = $((_n + 1)) ] || fail "the run after a red did not execute"
+pass "a red run on a tree voids that tree's earlier green"
+
+# ── Codex #368: the resolved base is part of the receipt ────────────────────────────────
+gate --base main --command 'sh count.sh' >/dev/null 2>&1   # a green against main (reused or new)
+_n=$(runs); gate --base base --command 'sh count.sh' >/dev/null 2>&1
+[ "$(runs)" = $((_n + 1)) ] || fail "a green against one base was reused against another"
+gate --base base --command 'sh count.sh' >"$T/o" 2>/dev/null
+grep -q 'green, reused' "$T/o" || fail "the same base did not reuse its own green"
+pass "a receipt covers one resolved base only"
+
+# ── Codex #368: quoted commands are decoded exactly, never cut at an escaped quote ──────
+cp "$R/.harness/harness.config.yaml" "$T/cfg.bak"
+printf 'verification:\n  test_command: "true \\"quoted\\" && exit 7"\n' >"$R/.harness/harness.config.yaml"
+_rc=0; gate --fresh >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 7 ] || fail "an escaped quote truncated the command (rc $_rc, want 7)"
+printf "verification:\n  test_command: 'x=''a''; [ \"\$x\" = a ] && exit 6'\n" >"$R/.harness/harness.config.yaml"
+_rc=0; gate --fresh >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 6 ] || fail "a doubled single quote truncated the command (rc $_rc, want 6)"
+printf 'verification:\n  test_command: "true \\e && exit 7"\n' >"$R/.harness/harness.config.yaml"
+_rc=0; gate --fresh >/dev/null 2>"$T/e" || _rc=$?
+[ "$_rc" = 2 ] || fail "an undecodable escape was not refused (rc $_rc)"
+cp "$T/cfg.bak" "$R/.harness/harness.config.yaml"
+pass "quoted test_command values decode exactly; undecodable ones exit 2"
+
 # ── usage ───────────────────────────────────────────────────────────────────────────────
 sed -i.bak 's/test_command: "sh count.sh".*/test_command: ""/' "$R/.harness/harness.config.yaml"
 _rc=0; gate --fresh >/dev/null 2>&1 || _rc=$?

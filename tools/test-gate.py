@@ -175,10 +175,42 @@ def verification_value(key):
             continue  # only direct children of verification:
         raw = stripped[len(key) + 1:].strip()
         if raw[:1] in ('"', "'"):
-            end = raw.find(raw[0], 1)
-            return raw[1:end] if end > 0 else None
+            return yaml_quoted(raw, key)
         return raw.split(" #")[0].strip()
     return None
+
+
+def yaml_quoted(raw, key):
+    """Decode a one-line YAML quoted scalar exactly, or raise ValueError.
+
+    A command cut short at an escaped quote would run part of the tests and could pass
+    (Codex #368), so anything this cannot decode is refused, never guessed at.
+    """
+    q, i, out = raw[0], 1, []
+    while i < len(raw):
+        c = raw[i]
+        if q == "'" and c == "'":
+            if raw[i + 1:i + 2] == "'":
+                out.append("'"); i += 2; continue
+            break
+        if q == '"' and c == "\\":
+            out.append(raw[i:i + 2]); i += 2; continue
+        if q == '"' and c == '"':
+            break
+        out.append(c); i += 1
+    else:
+        raise ValueError("verification.%s: unterminated quoted value" % key)
+    rest = raw[i + 1:].strip()
+    if rest and not rest.startswith("#"):
+        raise ValueError("verification.%s: text after the closing quote" % key)
+    body = "".join(out)
+    if q == "'":
+        return body
+    try:
+        return json.loads('"' + body + '"')
+    except ValueError:
+        raise ValueError("verification.%s: an escape this tool cannot decode; "
+                         "write the command without it or in single quotes" % key)
 
 
 def config_int(key, default):
@@ -318,14 +350,24 @@ def write_receipt(tree, command, seconds):
 
 def run_gate(command, fresh, base):
     tree = clean_tree()
+    # The same tree and command select different tests against a different base (projects
+    # that use HARNESS_CHANGED_FILES), so the resolved base commit is part of the identity.
+    ident = "%s\0base=%s" % (command, (git("rev-parse", base + "^{commit}") or base) if base else "")
     if tree and not fresh:
-        r = read_receipt(tree, command)
+        r = read_receipt(tree, ident)
         if r:
             print("test-gate: green, reused: this exact tree (%s) passed `%s` here %s ago "
                   "in %ds. Pass --fresh to run it again."
                   % (tree[:12], command, ago(r["passed_at"]), r["seconds"]), flush=True)
             return 0
 
+    if tree:
+        # A real run is about to decide this tree again: drop the old green first, so a red,
+        # killed or refused run can never fall back to it (Codex #368).
+        try:
+            os.remove(receipt_path(tree, ident))
+        except OSError:
+            pass
     p, _ = profile()
     slots, jobs = limits(p)
     raw = os.environ.get("HARNESS_TEST_WAIT", "")
@@ -368,7 +410,7 @@ def run_gate(command, fresh, base):
         subprocess.run(["rm", "-rf", work])
     seconds = time.monotonic() - started
     if rc == 0 and tree and clean_tree() == tree:
-        write_receipt(tree, command, seconds)
+        write_receipt(tree, ident, seconds)
     return rc
 
 
@@ -429,7 +471,11 @@ def main(argv):
                  " (measured now)" if fresh_measure else ""))
         return 0
 
-    command = command or verification_value("test_command")
+    try:
+        command = command or verification_value("test_command")
+    except ValueError as err:
+        say("cannot read %s; fix harness.config.yaml" % err)
+        return 2
     if not command:
         say("verification.test_command is empty in harness.config.yaml; nothing to run")
         return 2

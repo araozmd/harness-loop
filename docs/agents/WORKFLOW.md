@@ -539,7 +539,8 @@ a run checks.
   worktree. A run waits up to `HARNESS_TEST_WAIT` seconds (default 300) and then exits 5.
   `HARNESS_TEST_SLOTS` or `verification.test_slots` overrides the count;
   `test-gate.py --status` shows who holds each slot.
-- **Green receipt.** A pass on a clean tree is recorded for that worktree, tree and command.
+- **Green receipt.** A pass on a clean tree is recorded for that worktree, tree, command and
+  base commit; a real run that does not pass deletes it.
   Running the gate again on the same clean tree within 12 hours reports `green, reused`
   instead of running the suite again, so the Reviewer's first round does not repeat the
   Builder's hand-off run. Any change to the tree, a different command or `--fresh` means a

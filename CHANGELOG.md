@@ -12,7 +12,8 @@ All notable changes to the harness body are recorded here. Versions follow
   a machine profile measured weekly (one slot per 8 CPUs and 16 GiB, 1 to 4), or
   `verification.test_slots` / `HARNESS_TEST_SLOTS`. A run waits up to `HARNESS_TEST_WAIT`
   seconds (default 300) for a slot, then exits 5 like the busy runner.
-- **Green receipt.** A pass on a clean tree is recorded for that worktree, tree and command;
+- **Green receipt.** A pass on a clean tree is recorded for that worktree, tree, command and
+  resolved base commit (a real run first deletes it, so a red run never falls back to it);
   running the gate again on the same clean tree within 12 hours reports `green, reused`
   instead of rerunning the suite. Any change, another command or `--fresh` runs it for real.
 - **Variables for project runners.** `HARNESS_TEST_JOBS`, `HARNESS_CHANGED_FILES`,
