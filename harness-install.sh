@@ -4273,6 +4273,7 @@ install_one() {
   chmod +x "$H/tools/pr-round-trend.sh" 2>/dev/null || true   # E21-F03 pr-loop convergence trend
   chmod +x "$H/tools/pr-gate.sh" 2>/dev/null || true   # E99 deterministic pr-loop merge/fix/budget verdict
   chmod +x "$H/tools/run-tests.sh" 2>/dev/null || true   # E99 concurrent suite runner, failures-only output
+  chmod +x "$H/tools/focused-tests.sh" 2>/dev/null || true   # E99-F195 this repo's focused suite selector
   chmod +x "$H/tools/test-gate.py" 2>/dev/null || true   # E99-F194 machine-aware test gate (slots, profile, green receipt)
   chmod +x "$H/tools/opencode-model-helper.sh" 2>/dev/null || true   # E22-F01 OpenCode model pin helper
   chmod +x "$H/tools/harness-report.sh" 2>/dev/null || true   # E32-F02 allow-listed harness-feedback reporter
