@@ -1700,7 +1700,14 @@
         {
           "id": "E99-F194",
           "title": "Machine-aware test gate: machine profile in init, machine-wide test slots across projects, and reuse of a green run on an unchanged clean tree",
-          "status": "in-review",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "fa96e6a3401454dbada9bd57c422bb8a78206b67",
+            "ref": "fa96e6a3401454dbada9bd57c422bb8a78206b67",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
@@ -1709,7 +1716,14 @@
         {
           "id": "E99-F195",
           "title": "Focused review rounds: Builder hand-off and rejecting Reviewer rounds run only the tests closest to the change; the full gate runs once, on the tree the Reviewer approves",
-          "status": "in-review",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "6e14d4528a9f862d453de54dd2e2d425eb212e8e",
+            "ref": "6e14d4528a9f862d453de54dd2e2d425eb212e8e",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
