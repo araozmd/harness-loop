@@ -39,10 +39,10 @@ EOF
 printf 'echo run >> "%s/runs"\nexit "${GATE_RC:-0}"\n' "$T" >"$R/count.sh"
 git -C "$R" add -A && git -C "$R" commit -q -m seed
 
-export HARNESS_DIR="$R/.harness" HARNESS_CACHE_DIR="$T/cache" HARNESS_TEST_SLOT_DIR="$T/slots"
+export HARNESS_CACHE_DIR="$T/cache" HARNESS_TEST_SLOT_DIR="$T/slots"
 export HARNESS_TEST_WAIT=0
 unset HARNESS_TEST_SLOTS HARNESS_TEST_JOBS 2>/dev/null || true
-gate() { python3 "$TOOL" "$@"; }
+gate() { python3 "$TOOL" --root "${GATE_ROOT:-$R}" "$@"; }
 runs() { [ -f "$T/runs" ] && wc -l <"$T/runs" | tr -d ' ' || echo 0; }
 
 # ── config: test_command comes from verification:, not another block; comment stripped ──
@@ -104,12 +104,12 @@ pass "the command's exit code is returned and a red run is never reused"
 # ── receipts are per worktree ───────────────────────────────────────────────────────────
 W="$T/wt"
 git -C "$R" worktree add -q "$W" HEAD 2>/dev/null
-HARNESS_DIR="$W/.harness" gate >/dev/null 2>&1
+GATE_ROOT="$W" gate >/dev/null 2>&1
 [ "$(runs)" = 12 ] || fail "a receipt from one worktree was reused in another (runs=$(runs))"
 pass "a receipt is valid only in the worktree that earned it"
 
 # ── slots: full → exit 5 at once with wait 0; a killed holder frees its slot ────────────
-HARNESS_TEST_SLOTS=1 python3 "$TOOL" --fresh --command 'sleep 30' >/dev/null 2>&1 &
+HARNESS_TEST_SLOTS=1 python3 "$TOOL" --root "$R" --fresh --command 'sleep 30' >/dev/null 2>&1 &
 holder=$!
 _i=0
 while [ "$_i" -lt 50 ]; do
@@ -136,7 +136,7 @@ HARNESS_TEST_SLOTS=1 gate --fresh >/dev/null 2>&1 || fail "slot 1 was not freed 
 pass "a stopped run frees its slot (and stops its command)"
 
 # Waiting: a short wait gives up with exit 5, and says it waited.
-HARNESS_TEST_SLOTS=1 python3 "$TOOL" --fresh --command 'sleep 30' >/dev/null 2>&1 &
+HARNESS_TEST_SLOTS=1 python3 "$TOOL" --root "$R" --fresh --command 'sleep 30' >/dev/null 2>&1 &
 holder=$!
 sleep 1
 _rc=0; HARNESS_TEST_SLOTS=1 HARNESS_TEST_WAIT=1 gate --fresh >/dev/null 2>"$T/e" || _rc=$?
@@ -205,6 +205,32 @@ gate --base base --command 'sh count.sh' >"$T/o" 2>/dev/null
 grep -q 'green, reused' "$T/o" || fail "the same base did not reuse its own green"
 pass "a receipt covers one resolved base only"
 
+# ── Codex #368 r4: an earlier run that passes after a later one started records nothing ─
+gate --fresh --command 'sh count.sh' >/dev/null 2>&1   # a green on this tree
+HARNESS_TEST_SLOTS=2 gate --fresh --command 'sh count.sh && sleep 2' >/dev/null 2>&1 &   # slow pass
+_slow=$!
+sleep 0.7
+_rc=0; GATE_RC=7 HARNESS_TEST_SLOTS=2 gate --fresh --command 'sh count.sh && sleep 2' >/dev/null 2>&1 || _rc=$?
+wait "$_slow" || fail "the slow passing run failed"
+[ "$_rc" = 7 ] || fail "the later run did not fail (rc $_rc)"
+gate --command 'sh count.sh && sleep 2' >"$T/o" 2>/dev/null || true
+grep -q 'green, reused' "$T/o" && fail "an earlier run's green survived a later red run of the same tree"
+pass "only the latest run of a tree may record its green"
+
+# ── Codex #368 r2: an unreadable diff fails closed; paths are exact ─────────────────────
+_n=$(runs); _rc=0; gate --fresh --base no-such-base --command 'sh count.sh' >/dev/null 2>"$T/e" || _rc=$?
+[ "$_rc" = 2 ] || fail "an unknown --base did not exit 2 (got $_rc)"
+[ "$(runs)" = "$_n" ] || fail "the command ran although the changed files could not be listed"
+grep -q 'cannot list the changed files' "$T/e" || fail "no reason given: $(cat "$T/e")"
+git -C "$R" checkout -q -b names
+printf 'x\n' >"$R/café.py"; git -C "$R" add café.py; git -C "$R" commit -qm cafe
+printf 'y\n' >"$R/two words.txt"
+gate --fresh --base main --command 'cat "$HARNESS_CHANGED_FILES"' >"$T/o" 2>/dev/null || fail "names run failed"
+grep -qx 'café.py' "$T/o" || fail "a non-ASCII path was not exported verbatim: $(cat "$T/o")"
+grep -qx 'two words.txt' "$T/o" || fail "an untracked path with a space was not exported verbatim"
+rm "$R/two words.txt"; git -C "$R" checkout -q main
+pass "an unreadable diff exits 2 before running; changed paths are exported exactly"
+
 # ── Codex #368: quoted commands are decoded exactly, never cut at an escaped quote ──────
 cp "$R/.harness/harness.config.yaml" "$T/cfg.bak"
 printf 'verification:\n  test_command: "true \\"quoted\\" && exit 7"\n' >"$R/.harness/harness.config.yaml"
@@ -218,6 +244,32 @@ _rc=0; gate --fresh >/dev/null 2>"$T/e" || _rc=$?
 [ "$_rc" = 2 ] || fail "an undecodable escape was not refused (rc $_rc)"
 cp "$T/cfg.bak" "$R/.harness/harness.config.yaml"
 pass "quoted test_command values decode exactly; undecodable ones exit 2"
+
+# ── Codex #368 r3: the tree under test is the tool's own, never $HARNESS_DIR's ─────────
+P="$T/primary"; mkdir -p "$P/.harness"
+printf 'verification:\n  test_command: "exit 0"\n' >"$P/.harness/harness.config.yaml"
+mkdir -p "$R/.harness/tools"; cp "$TOOL" "$R/.harness/tools/test-gate.py"
+cp "$R/.harness/harness.config.yaml" "$T/cfg2.bak"
+printf 'verification:\n  test_command: "exit 4"\n' >"$R/.harness/harness.config.yaml"
+_rc=0; HARNESS_DIR="$P/.harness" python3 "$R/.harness/tools/test-gate.py" --fresh >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 4 ] || fail "the gate tested \$HARNESS_DIR's tree, not its own (rc $_rc, want 4)"
+_rc=0; HARNESS_DIR="$P/.harness" python3 "$TOOL" --root "$R" --fresh >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 4 ] || fail "--root was not honoured over \$HARNESS_DIR (rc $_rc)"
+rm -rf "$R/.harness/tools"
+pass "a worker's gate tests its own tree even when HARNESS_DIR names the primary"
+
+# ── Codex #368 r3: block-scalar test_command values ─────────────────────────────────────
+printf 'verification:\n  test_command: |\n    x=1\n    [ "$x" = 1 ] && exit 9  # inline\n  lint_command: ""\n' >"$R/.harness/harness.config.yaml"
+_rc=0; gate --fresh >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 9 ] || fail "a literal block command did not run whole (rc $_rc, want 9)"
+printf 'verification:\n  test_command: >-\n    test 1 =\n    1 && exit 8\n' >"$R/.harness/harness.config.yaml"
+_rc=0; gate --fresh >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 8 ] || fail "a folded block command did not run whole (rc $_rc, want 8)"
+printf 'verification:\n  test_command: |2\n    exit 0\n' >"$R/.harness/harness.config.yaml"
+_rc=0; gate --fresh >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 2 ] || fail "an unsupported block indicator was not refused (rc $_rc)"
+cp "$T/cfg2.bak" "$R/.harness/harness.config.yaml"
+pass "literal and folded block commands run whole; unsupported indicators exit 2"
 
 # ── usage ───────────────────────────────────────────────────────────────────────────────
 sed -i.bak 's/test_command: "sh count.sh".*/test_command: ""/' "$R/.harness/harness.config.yaml"

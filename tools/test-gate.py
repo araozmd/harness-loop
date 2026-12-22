@@ -35,6 +35,8 @@ Usage:
   test-gate.py [--fresh] [--focused] [--command CMD] [--base REF]   run the gate
   test-gate.py --profile [--refresh]                    print (and cache) the machine profile
   test-gate.py --status                                 show who holds the slots
+  --root DIR   test the tree at DIR (default: the tree this copy of the tool lives in;
+               $HARNESS_DIR is never used, since workers point it at the primary checkout)
 
 Exit codes: the test command's own code; 2 usage or no test_command; 5 no slot in time.
 """
@@ -156,10 +158,25 @@ def limits(p):
 
 # ── config ───────────────────────────────────────────────────────────────────────────────
 
+# The tree under test is the one this copy of the tool lives in, or `--root`. Never
+# $HARNESS_DIR: parallel-fix workers point it at the PRIMARY checkout for board writes, and
+# testing that tree would hand a worker the primary's green (Codex #368).
 HERE = os.path.dirname(os.path.abspath(__file__))
-HARNESS_DIR = os.environ.get("HARNESS_DIR") or os.path.dirname(HERE)
-PROJECT_ROOT = (os.path.dirname(HARNESS_DIR) if os.path.basename(HARNESS_DIR) == ".harness"
-                else HARNESS_DIR)
+HARNESS_DIR = PROJECT_ROOT = None
+
+
+def set_root(root):
+    global HARNESS_DIR, PROJECT_ROOT
+    root = os.path.abspath(root)
+    if os.path.basename(root) == ".harness":
+        HARNESS_DIR, PROJECT_ROOT = root, os.path.dirname(root)
+    elif os.path.isfile(os.path.join(root, ".harness", "harness.config.yaml")):
+        HARNESS_DIR, PROJECT_ROOT = os.path.join(root, ".harness"), root
+    else:
+        HARNESS_DIR = PROJECT_ROOT = root
+
+
+set_root(os.path.dirname(HERE))
 
 
 def verification_value(key):
@@ -170,7 +187,7 @@ def verification_value(key):
     except OSError:
         return None
     inside = False
-    for line in lines:
+    for at, line in enumerate(lines):
         if line and not line[0].isspace() and not line.startswith("#"):
             inside = line.split("#")[0].strip() == "verification:"
             continue
@@ -182,8 +199,50 @@ def verification_value(key):
         raw = stripped[len(key) + 1:].strip()
         if raw[:1] in ('"', "'"):
             return yaml_quoted(raw, key)
+        if raw[:1] in ("|", ">"):
+            return yaml_block(raw.split(" #")[0].strip(), lines[at + 1:], key)
         return raw.split(" #")[0].strip()
     return None
+
+
+def yaml_block(indicator, rest, key):
+    """Decode a `|` or `>` block scalar (chomping `-`/`+` allowed), or raise ValueError."""
+    style, chomp = indicator[0], indicator[1:]
+    if chomp not in ("", "-", "+"):
+        raise ValueError("verification.%s: block indicator %r is not supported" % (key, indicator))
+    body, indent = [], None
+    for line in rest:
+        if not line.strip():
+            body.append("")
+            continue
+        width = len(line) - len(line.lstrip(" "))
+        if indent is None:
+            if width <= 2:
+                break
+            indent = width
+        if width < indent:
+            break
+        body.append(line[indent:])
+    while body and body[-1] == "":
+        body.pop()
+    if not body:
+        raise ValueError("verification.%s: empty block scalar" % key)
+    if style == "|":
+        text = "\n".join(body)
+    else:
+        text, para = "", []
+        for b in body:
+            if b == "" or b[:1] == " ":
+                if para:
+                    text += " ".join(para) + "\n"
+                    para = []
+                text += (b + "\n") if b else "\n"
+            else:
+                para.append(b)
+        if para:
+            text += " ".join(para) + "\n"
+        text = text.rstrip("\n")
+    return text if chomp == "-" else text + "\n"
 
 
 def yaml_quoted(raw, key):
@@ -309,15 +368,34 @@ def base_ref(given):
     return None
 
 
-def changed_files(base, where):
+def git_paths(*args):
+    """Paths from a NUL-terminated git listing, exact (no quoting, no stripping).
+
+    Raises ValueError when git fails: an unreadable diff is not an empty one (Codex #368),
+    or a selector fed the list would skip every test and call it green.
+    """
+    r = subprocess.run(["git", "-C", PROJECT_ROOT, *args], capture_output=True)
+    if r.returncode != 0:
+        raise ValueError("`git %s` failed: %s" % (" ".join(args),
+                         r.stderr.decode(errors="replace").strip() or "exit %d" % r.returncode))
+    return [p.decode("utf-8", "surrogateescape") for p in r.stdout.split(b"\0") if p]
+
+
+def changed_names(base):
     names = set()
     if base:
-        names.update((git("diff", "--name-only", base + "...HEAD") or "").splitlines())
-    names.update((git("diff", "--name-only", "HEAD") or "").splitlines())
-    names.update((git("ls-files", "--others", "--exclude-standard") or "").splitlines())
+        names.update(git_paths("diff", "-z", "--name-only", base + "...HEAD"))
+    names.update(git_paths("diff", "-z", "--name-only", "HEAD"))
+    names.update(git_paths("ls-files", "-z", "--others", "--exclude-standard"))
+    if any("\n" in n for n in names):
+        raise ValueError("a changed path contains a newline; the one-per-line list cannot hold it")
+    return sorted(names)
+
+
+def write_changed(names, where):
     path = os.path.join(where, "changed-files.txt")
-    with open(path, "w") as fh:
-        fh.write("".join(n + "\n" for n in sorted(names) if n))
+    with open(path, "w", encoding="utf-8", errors="surrogateescape") as fh:
+        fh.write("".join(n + "\n" for n in names))
     return path
 
 
@@ -352,12 +430,62 @@ def write_receipt(tree, command, seconds):
     os.replace(tmp, path)
 
 
+def claim_identity(tree, command):
+    """Start a real run for this receipt identity: delete its green and record our token.
+
+    Only the LATEST run to start may publish a green (Codex #368): an earlier run that
+    passes after a later one began would otherwise leave a green the later run may refute.
+    Both steps happen under one lock, and so does the publish check, so they never interleave.
+    """
+    token = "%d-%d" % (os.getpid(), time.time_ns())
+    with identity_lock(tree, command):
+        try:
+            os.remove(receipt_path(tree, command))
+        except OSError:
+            pass
+        with open(receipt_path(tree, command) + ".run", "w") as fh:
+            fh.write(token)
+    return token
+
+
+def publish_receipt(tree, command, seconds, token):
+    with identity_lock(tree, command):
+        try:
+            with open(receipt_path(tree, command) + ".run") as fh:
+                latest = fh.read()
+        except OSError:
+            latest = None
+        if latest != token:
+            say("a newer run of this tree started meanwhile; it decides, so no green is recorded")
+            return
+        write_receipt(tree, command, seconds)
+
+
+class identity_lock:
+    def __init__(self, tree, command):
+        self.path = receipt_path(tree, command) + ".lock"
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        os.close(self.fd)
+
+
 # ── run ──────────────────────────────────────────────────────────────────────────────────
 
 def run_gate(command, fresh, base, focused=False):
     # A focused run decides nothing about the full gate: it reads, writes and deletes no
     # receipt (tree None turns all three off).
     tree = None if focused else clean_tree()
+    try:
+        changed = changed_names(base)
+    except ValueError as err:
+        say("cannot list the changed files: %s. Exit 2." % err)
+        return 2
     # The same tree and command select different tests against a different base (projects
     # that use HARNESS_CHANGED_FILES), so the resolved base commit is part of the identity.
     ident = "%s\0base=%s" % (command, (git("rev-parse", base + "^{commit}") or base) if base else "")
@@ -369,13 +497,12 @@ def run_gate(command, fresh, base, focused=False):
                   % (tree[:12], command, ago(r["passed_at"]), r["seconds"]), flush=True)
             return 0
 
+    token = None
     if tree:
         # A real run is about to decide this tree again: drop the old green first, so a red,
-        # killed or refused run can never fall back to it (Codex #368).
-        try:
-            os.remove(receipt_path(tree, ident))
-        except OSError:
-            pass
+        # killed or refused run can never fall back to it, and claim the identity so only
+        # the latest run may publish (Codex #368).
+        token = claim_identity(tree, ident)
     p, _ = profile()
     slots, jobs = limits(p)
     raw = os.environ.get("HARNESS_TEST_WAIT", "")
@@ -391,7 +518,7 @@ def run_gate(command, fresh, base, focused=False):
     env = dict(os.environ)
     env.update({"HARNESS_TEST_JOBS": str(jobs), "HARNESS_TEST_SLOT": str(number),
                 "HARNESS_TEST_BASE": base or "",
-                "HARNESS_CHANGED_FILES": changed_files(base, work)})
+                "HARNESS_CHANGED_FILES": write_changed(changed, work)})
     fast = fast_tmp()
     if fast:
         env["HARNESS_FAST_TMP"] = fast
@@ -418,7 +545,7 @@ def run_gate(command, fresh, base, focused=False):
         subprocess.run(["rm", "-rf", work])
     seconds = time.monotonic() - started
     if rc == 0 and tree and clean_tree() == tree:
-        write_receipt(tree, ident, seconds)
+        publish_receipt(tree, ident, seconds, token)
     return rc
 
 
@@ -459,6 +586,8 @@ def main(argv):
             mode = "profile"
         elif a == "--status":
             mode = "status"
+        elif a == "--root" and args:
+            set_root(args.pop(0))
         elif a in ("--command", "--base") and args:
             if a == "--command":
                 command = args.pop(0)

@@ -38,9 +38,9 @@ printf 'echo full >> "%s/log"\nexit "${FULL_RC:-0}"\n' "$T" >"$R/full.sh"
 printf 'echo focused >> "%s/log"\nexit "${FOCUSED_RC:-0}"\n' "$T" >"$R/focused.sh"
 git -C "$R" add -A && git -C "$R" commit -q -m seed
 
-export HARNESS_DIR="$R/.harness" HARNESS_CACHE_DIR="$T/cache" HARNESS_TEST_SLOT_DIR="$T/slots"
+export HARNESS_CACHE_DIR="$T/cache" HARNESS_TEST_SLOT_DIR="$T/slots"
 export HARNESS_TEST_WAIT=0
-gate() { python3 "$GATE" "$@"; }
+gate() { python3 "$GATE" --root "$R" "$@"; }
 count() { grep -c "^$1\$" "$T/log" 2>/dev/null || true; }
 
 gate --focused >/dev/null 2>&1 || fail "focused run failed"
