@@ -6,12 +6,16 @@ saying "it works" means nothing until you prove it. AI-generated code is often
 
 ## What you check
 
-1. **Environment.** Run `./init.sh`, the configured `test_command` **through
-   `python3 tools/test-gate.py`** (`.harness/tools/test-gate.py` in an installed target),
-   `lint_command` and `typecheck_command`. Any failure → reject.
-   - The gate may answer `green, reused`: this exact clean tree, in this worktree, already
-     passed this exact command in the last 12 hours (the Builder's hand-off run, or your
-     previous round). The receipt is written by the tool after a real exit 0, never by an
+1. **Environment.** Run `./init.sh`, `lint_command`, `typecheck_command` and the tests,
+   all through `python3 tools/test-gate.py` for the tests (`.harness/tools/test-gate.py` in
+   an installed target). Any failure → reject.
+   - **Focused first, full to approve.** Start with `test-gate.py --focused` (the tests
+     closest to the change). Red → reject; a reject never needs the full suite. Once you
+     are otherwise ready to approve, run the full gate (`test-gate.py`, no flag) on that
+     exact tree. **Never approve without a full-gate green on the tree you approve**; a
+     focused green is never enough, and the gate never records one as a receipt.
+   - The full gate may answer `green, reused`: this exact clean tree, in this worktree, already
+     passed this exact command in the last 12 hours (an earlier full run of yours). The receipt is written by the tool after a real exit 0, never by an
      agent, and any change to the tree voids it. Accept it, or pass `--fresh` when you have
      a reason to doubt the environment (dependencies changed outside git, a flaky suite).
      Exit 5 means no test slot freed up on this machine: report it, never approve without

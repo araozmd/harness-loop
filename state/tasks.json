@@ -1709,7 +1709,7 @@
         {
           "id": "E99-F195",
           "title": "Focused review rounds: Builder hand-off and rejecting Reviewer rounds run only the tests closest to the change; the full gate runs once, on the tree the Reviewer approves",
-          "status": "in-progress",
+          "status": "in-review",
           "sdd": false,
           "autonomous": true,
           "depends_on": [],

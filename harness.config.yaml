@@ -181,6 +181,11 @@ verification:
   # gate runs at once on this machine, across all projects. 0 = from the machine profile
   # that ./init.sh prints (1 to 4). HARNESS_TEST_SLOTS overrides it.
   test_slots: 0
+  # The tests closest to a change (E99-F195), run with `test-gate.py --focused` by the
+  # Builder at hand-off and by a Reviewer round that rejects. The full test_command still
+  # runs on the exact tree a Reviewer approves. Empty ⇒ --focused runs the full gate.
+  # Here: the suites that name a changed file (tools/focused-tests.sh).
+  focused_test_command: "sh tools/focused-tests.sh"
 
   lint_command: ""        # e.g. "ruff check ." or "npm run lint"
   typecheck_command: ""   # e.g. "mypy ." or "tsc --noEmit"
