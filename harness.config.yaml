@@ -177,6 +177,11 @@ verification:
   # cross-suite interaction.
   test_command: "sh tools/run-tests.sh"
 
+  # Agents run test_command through tools/test-gate.py (E99-F194): at most `test_slots`
+  # gate runs at once on this machine, across all projects. 0 = from the machine profile
+  # that ./init.sh prints (1 to 4). HARNESS_TEST_SLOTS overrides it.
+  test_slots: 0
+
   lint_command: ""        # e.g. "ruff check ." or "npm run lint"
   typecheck_command: ""   # e.g. "mypy ." or "tsc --noEmit"
 

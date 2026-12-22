@@ -1380,6 +1380,7 @@ F03_R1_counterpart_headings_in_order() {
 ## Ownership & scoped selection (`owner` + `/sdd-next --mine`)
 ## Running in waves and across machines
 ### Fanning out a wave (`/sdd-next --wave`)
+## Test load on one machine (`tools/test-gate.py`)
 ## Diagnosing blocked selection
 ## Parking a feature (`parked`)
 ### Blocked on the owner (`parked.gate: "owner"`)
@@ -1397,7 +1398,7 @@ F03_R1_counterpart_headings_in_order() {
 ## Context hygiene
 ## One run, end to end (example)
 ### Which Builder runs — deterministic escalation'
-  [ "$_got" = "$_expect" ] || fail "F03 R1: the headings of docs/agents/WORKFLOW.md are not the 37 base headings in base order"
+  [ "$_got" = "$_expect" ] || fail "F03 R1: the headings of docs/agents/WORKFLOW.md are not the 38 base headings in base order"
   pass "F03_R1_counterpart_headings_in_order"
 }
 F03_R1_counterpart_retargets() {

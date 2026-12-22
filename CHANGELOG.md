@@ -4,6 +4,25 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
+## [0.116.0] — 2026-12-22
+
+### Added — machine-aware test gate (E99-F194)
+- **`tools/test-gate.py`.** Agents now run `verification.test_command` through it. It caps
+  heavy test runs at N at once across the whole machine (all projects and worktrees), N from
+  a machine profile measured weekly (one slot per 8 CPUs and 16 GiB, 1 to 4), or
+  `verification.test_slots` / `HARNESS_TEST_SLOTS`. A run waits up to `HARNESS_TEST_WAIT`
+  seconds (default 300) for a slot, then exits 5 like the busy runner.
+- **Green receipt.** A pass on a clean tree is recorded for that worktree, tree, command and
+  resolved base commit (a real run first deletes it, so a red run never falls back to it);
+  running the gate again on the same clean tree within 12 hours reports `green, reused`
+  instead of rerunning the suite. Any change, another command or `--fresh` runs it for real.
+- **Variables for project runners.** `HARNESS_TEST_JOBS`, `HARNESS_CHANGED_FILES`,
+  `HARNESS_TEST_BASE` and `HARNESS_FAST_TMP` (RAM temp dir when memory allows).
+- **`init.sh`** prints the machine profile line. Builder, Reviewer and Orchestrator prompts
+  use the gate. `docs/agents/WORKFLOW.md` → "Test load on one machine" documents it, and when
+  a project may run only the tests closest to a change locally (only with a required full
+  CI run).
+
 ## [0.115.7] — 2026-11-19
 
 ### Fixed — PR-loop robustness: no-CI repos, transient `gh` failures, Codex "Unknown error", a missing `needs-human` label (E99-F193; fixes #355, #356, #357)

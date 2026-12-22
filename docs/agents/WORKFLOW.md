@@ -525,6 +525,37 @@ targeted worker (`agents/orchestrator.md` → "Wave coordinator mode (/sdd-next 
 - **Teardown.** After a PR merges, `done` follows the normal post-merge path, and the operator
   retires the worktree with `tools/fix-worktree.sh teardown <id> <slug>` from a clean primary.
 
+## Test load on one machine (`tools/test-gate.py`)
+
+Agents run `verification.test_command` through `tools/test-gate.py` (`.harness/tools/` in an
+installed target). The gate changes how often and how many runs happen at once, never what
+a run checks.
+
+- **Machine profile.** `./init.sh` prints the CPUs, memory and `/dev/shm` it found and the
+  number of test slots that follows from them (one per 8 CPUs and 16 GiB, 1 to 4). It is
+  measured once a week and cached in `~/.cache/harness/machine.json`;
+  `python3 tools/test-gate.py --profile --refresh` measures again after a hardware change.
+- **Slots.** At most that many gate runs at once on the machine, across every project and
+  worktree. A run waits up to `HARNESS_TEST_WAIT` seconds (default 300) and then exits 5.
+  `HARNESS_TEST_SLOTS` or `verification.test_slots` overrides the count;
+  `test-gate.py --status` shows who holds each slot.
+- **Green receipt.** A pass on a clean tree is recorded for that worktree, tree, command and
+  base commit; a real run that does not pass deletes it.
+  Running the gate again on the same clean tree within 12 hours reports `green, reused`
+  instead of running the suite again, so the Reviewer's first round does not repeat the
+  Builder's hand-off run. Any change to the tree, a different command or `--fresh` means a
+  real run.
+- **What the command gets.** `HARNESS_TEST_JOBS` (workers for this run),
+  `HARNESS_CHANGED_FILES` (a file listing paths changed against the base branch),
+  `HARNESS_TEST_BASE`, and `HARNESS_FAST_TMP` (a private directory in RAM, only when memory
+  allows). A project's command may use them or ignore them.
+
+**Running only the tests closest to a change.** When CI runs the full suite as a *required*
+check before merge, a project may point `test_command` at a runner that picks the tests
+closest to `HARNESS_CHANGED_FILES` within a time budget and prints what it left to CI. The
+full suite still runs before anything merges, once, in CI. Without a required full CI run,
+`test_command` must stay the full suite: the local gate is then the only one.
+
 ## Diagnosing blocked selection
 
 Dependency cycles and an empty `/sdd-next` result are planning diagnostics, not
