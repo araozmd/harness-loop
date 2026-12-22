@@ -325,7 +325,10 @@ A wave worker is the targeted worker above with these differences, and only thes
 
 Workers share one machine and one `tools/run-tests.sh` slot (one run per machine). A worker
 runs the full `verification.test_command` at most once per role phase, as a gate, and touched
-suites while iterating (`agents/builder.md` step 5). When the runner refuses with exit 5, the
+suites while iterating (`agents/builder.md` step 5). The gate is `tools/test-gate.py`, which
+caps heavy test runs across the whole machine at the slot count `./init.sh` prints, waits up
+to `HARNESS_TEST_WAIT` seconds (default 300) for a slot, then exits 5; the worker adds no
+wait of its own. When the runner refuses with exit 5, the
 worker records `runner-busy`, does not re-invoke the runner, leaves the feature at its current
 status (the Reviewer never approves without a green gate) and returns. It never polls and
 never waits for the slot. Nothing here raises `--jobs`; the runner's cap stands.

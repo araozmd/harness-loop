@@ -696,6 +696,15 @@ if [ -f "$HARNESS_DIR/harness-install.sh" ] && [ -f "$GLUE_MANIFEST" ]; then
   fi
 fi
 
+# Machine profile (E99-F194). Measured once a week (cached in ~/.cache/harness/machine.json)
+# and printed here so every agent sees how many heavy test runs this machine takes at once.
+# tools/test-gate.py enforces that number for verification.test_command. Info only: a
+# machine with no python3 skips the line, never the init.
+if command -v python3 >/dev/null 2>&1 && [ -f "$HARNESS_DIR/tools/test-gate.py" ]; then
+  _profile="$(python3 "$HARNESS_DIR/tools/test-gate.py" --profile 2>/dev/null || true)"
+  [ -z "$_profile" ] || echo "ℹ️  $_profile"
+fi
+
 # 3. Project-specific checks.
 #    Project-authored gates live in `.harness/init.project.sh` — seeded once by
 #    harness-install.sh and NEVER clobbered on upgrade, unlike THIS file (which is

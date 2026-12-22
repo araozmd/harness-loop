@@ -6,8 +6,16 @@ saying "it works" means nothing until you prove it. AI-generated code is often
 
 ## What you check
 
-1. **Environment.** Run `./init.sh` and the configured `test_command`,
-   `lint_command`, `typecheck_command`. Any failure → reject.
+1. **Environment.** Run `./init.sh`, the configured `test_command` **through
+   `python3 tools/test-gate.py`** (`.harness/tools/test-gate.py` in an installed target),
+   `lint_command` and `typecheck_command`. Any failure → reject.
+   - The gate may answer `green, reused`: this exact clean tree, in this worktree, already
+     passed this exact command in the last 12 hours (the Builder's hand-off run, or your
+     previous round). The receipt is written by the tool after a real exit 0, never by an
+     agent, and any change to the tree voids it. Accept it, or pass `--fresh` when you have
+     a reason to doubt the environment (dependencies changed outside git, a flaky suite).
+     Exit 5 means no test slot freed up on this machine: report it, never approve without
+     a green gate.
    - **Ask what the green is a statement ABOUT.** A suite is run by *some* interpreter,
      against *some* host state, and a pass is a claim about that pairing — not about the
      code alone. `tools/run-tests.sh` therefore names the shell it used in its summary
