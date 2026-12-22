@@ -303,15 +303,34 @@ def base_ref(given):
     return None
 
 
-def changed_files(base, where):
+def git_paths(*args):
+    """Paths from a NUL-terminated git listing, exact (no quoting, no stripping).
+
+    Raises ValueError when git fails: an unreadable diff is not an empty one (Codex #368),
+    or a selector fed the list would skip every test and call it green.
+    """
+    r = subprocess.run(["git", "-C", PROJECT_ROOT, *args], capture_output=True)
+    if r.returncode != 0:
+        raise ValueError("`git %s` failed: %s" % (" ".join(args),
+                         r.stderr.decode(errors="replace").strip() or "exit %d" % r.returncode))
+    return [p.decode("utf-8", "surrogateescape") for p in r.stdout.split(b"\0") if p]
+
+
+def changed_names(base):
     names = set()
     if base:
-        names.update((git("diff", "--name-only", base + "...HEAD") or "").splitlines())
-    names.update((git("diff", "--name-only", "HEAD") or "").splitlines())
-    names.update((git("ls-files", "--others", "--exclude-standard") or "").splitlines())
+        names.update(git_paths("diff", "-z", "--name-only", base + "...HEAD"))
+    names.update(git_paths("diff", "-z", "--name-only", "HEAD"))
+    names.update(git_paths("ls-files", "-z", "--others", "--exclude-standard"))
+    if any("\n" in n for n in names):
+        raise ValueError("a changed path contains a newline; the one-per-line list cannot hold it")
+    return sorted(names)
+
+
+def write_changed(names, where):
     path = os.path.join(where, "changed-files.txt")
-    with open(path, "w") as fh:
-        fh.write("".join(n + "\n" for n in sorted(names) if n))
+    with open(path, "w", encoding="utf-8", errors="surrogateescape") as fh:
+        fh.write("".join(n + "\n" for n in names))
     return path
 
 
@@ -350,6 +369,11 @@ def write_receipt(tree, command, seconds):
 
 def run_gate(command, fresh, base):
     tree = clean_tree()
+    try:
+        changed = changed_names(base)
+    except ValueError as err:
+        say("cannot list the changed files: %s. Exit 2." % err)
+        return 2
     # The same tree and command select different tests against a different base (projects
     # that use HARNESS_CHANGED_FILES), so the resolved base commit is part of the identity.
     ident = "%s\0base=%s" % (command, (git("rev-parse", base + "^{commit}") or base) if base else "")
@@ -383,7 +407,7 @@ def run_gate(command, fresh, base):
     env = dict(os.environ)
     env.update({"HARNESS_TEST_JOBS": str(jobs), "HARNESS_TEST_SLOT": str(number),
                 "HARNESS_TEST_BASE": base or "",
-                "HARNESS_CHANGED_FILES": changed_files(base, work)})
+                "HARNESS_CHANGED_FILES": write_changed(changed, work)})
     fast = fast_tmp()
     if fast:
         env["HARNESS_FAST_TMP"] = fast

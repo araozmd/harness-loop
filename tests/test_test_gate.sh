@@ -205,6 +205,20 @@ gate --base base --command 'sh count.sh' >"$T/o" 2>/dev/null
 grep -q 'green, reused' "$T/o" || fail "the same base did not reuse its own green"
 pass "a receipt covers one resolved base only"
 
+# ── Codex #368 r2: an unreadable diff fails closed; paths are exact ─────────────────────
+_n=$(runs); _rc=0; gate --fresh --base no-such-base --command 'sh count.sh' >/dev/null 2>"$T/e" || _rc=$?
+[ "$_rc" = 2 ] || fail "an unknown --base did not exit 2 (got $_rc)"
+[ "$(runs)" = "$_n" ] || fail "the command ran although the changed files could not be listed"
+grep -q 'cannot list the changed files' "$T/e" || fail "no reason given: $(cat "$T/e")"
+git -C "$R" checkout -q -b names
+printf 'x\n' >"$R/café.py"; git -C "$R" add café.py; git -C "$R" commit -qm cafe
+printf 'y\n' >"$R/two words.txt"
+gate --fresh --base main --command 'cat "$HARNESS_CHANGED_FILES"' >"$T/o" 2>/dev/null || fail "names run failed"
+grep -qx 'café.py' "$T/o" || fail "a non-ASCII path was not exported verbatim: $(cat "$T/o")"
+grep -qx 'two words.txt' "$T/o" || fail "an untracked path with a space was not exported verbatim"
+rm "$R/two words.txt"; git -C "$R" checkout -q main
+pass "an unreadable diff exits 2 before running; changed paths are exported exactly"
+
 # ── Codex #368: quoted commands are decoded exactly, never cut at an escaped quote ──────
 cp "$R/.harness/harness.config.yaml" "$T/cfg.bak"
 printf 'verification:\n  test_command: "true \\"quoted\\" && exit 7"\n' >"$R/.harness/harness.config.yaml"
