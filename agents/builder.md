@@ -38,12 +38,12 @@ The Orchestrator is never delegated; only this Builder phase is.
    drift check diffs against). Refactor tasks run only with their cited tests GREEN.
 5. Run `./init.sh`, then only the suites your change touches, to self-check before moving
    on — in this repository `sh tools/run-tests.sh --jobs 4 tests/<suite>.sh …`. The full
-   `verification.test_command` is a **gate**, not an iteration step: run it once before
-   hand-off, **through `python3 tools/test-gate.py`** (`.harness/tools/test-gate.py` in an
-   installed target), and **after your last commit**, so the tree is clean. The gate runs
-   the command under one of this machine's test slots (exit 5 when none frees up in time,
-   the same as a busy runner) and records a green for that exact clean tree, which the
-   Reviewer's first gate run then reuses instead of repeating the whole suite. Never start a second runner while one is
+   `verification.test_command` is a **gate**, not an iteration step. Before hand-off, after
+   your last commit, run **`python3 tools/test-gate.py --focused`**
+   (`.harness/tools/test-gate.py` in an installed target): the tests closest to your change
+   (`verification.focused_test_command`; the full gate when none is configured), under one
+   of this machine's test slots (exit 5 when none frees up in time, the same as a busy
+   runner). The Reviewer runs the full gate once, on the tree it approves. Never start a second runner while one is
    running (it refuses with exit 5 — one run per machine), never raise `--jobs` past the
    `HARNESS_TEST_JOBS_MAX` cap, and treat a killed run as a stop signal: report it, do not
    relaunch it (2026-10-25: two concurrent 16+8-job runs made the host unusable).

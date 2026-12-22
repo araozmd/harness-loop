@@ -4324,6 +4324,7 @@ install_one() {
     cp "$SRC/harness.config.yaml" "$H/harness.config.yaml"
     # the target is a DIFFERENT product — start its verification commands blank.
     sed -e 's|^\( *test_command:\).*|\1 ""        # set during bootstrap|' \
+        -e 's|^\( *focused_test_command:\).*|\1 ""   # optional; empty runs the full gate|' \
         -e 's|^\( *lint_command:\).*|\1 ""        # set during bootstrap|' \
         -e 's|^\( *typecheck_command:\).*|\1 ""   # set during bootstrap|' \
         "$H/harness.config.yaml" > "$H/harness.config.yaml.tmp" \

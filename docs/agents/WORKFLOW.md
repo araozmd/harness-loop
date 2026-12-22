@@ -542,9 +542,15 @@ a run checks.
 - **Green receipt.** A pass on a clean tree is recorded for that worktree, tree, command and
   base commit; a real run that does not pass deletes it.
   Running the gate again on the same clean tree within 12 hours reports `green, reused`
-  instead of running the suite again, so the Reviewer's first round does not repeat the
-  Builder's hand-off run. Any change to the tree, a different command or `--fresh` means a
-  real run.
+  instead of running the suite again. Any change to the tree, a different command or
+  `--fresh` means a real run.
+- **Focused rounds, one full run to approve (E99-F195).** `test-gate.py --focused` runs
+  `verification.focused_test_command`, the tests closest to the change (in this repository
+  `tools/focused-tests.sh`: the suites that name a changed file). The Builder runs it at
+  hand-off and the Reviewer runs it first each round; red is a reject, and a reject never
+  needs the full suite. The full gate runs once, on the exact tree the Reviewer approves. A
+  focused run reads and writes no receipt, so it can never count as the full gate. With no
+  `focused_test_command`, `--focused` runs the full gate.
 - **What the command gets.** `HARNESS_TEST_JOBS` (workers for this run),
   `HARNESS_CHANGED_FILES` (a file listing paths changed against the base branch),
   `HARNESS_TEST_BASE`, and `HARNESS_FAST_TMP` (a private directory in RAM, only when memory

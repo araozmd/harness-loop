@@ -4,6 +4,19 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
+## [0.117.0] — 2026-12-22
+
+### Changed — focused review rounds, one full run to approve (E99-F195)
+- **`test-gate.py --focused`** runs the new `verification.focused_test_command` (the tests
+  closest to the change) under the same machine slots. It reads, writes and deletes no green
+  receipt, so it never counts as the full gate. Empty key ⇒ the full gate runs.
+- **Builder** hands off after a focused run. **Reviewer** runs focused first and rejects on
+  red without the full suite; it runs the full gate once, on the exact tree it approves, and
+  never approves without that green. Before, every round ran the full suite at least once.
+- **`tools/focused-tests.sh`** is this repository's focused command: the suites that name a
+  changed file, every suite when shared test plumbing changes, untraced files listed.
+- A fresh install seeds `focused_test_command` empty.
+
 ## [0.116.0] — 2026-12-22
 
 ### Added — machine-aware test gate (E99-F194)

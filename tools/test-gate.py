@@ -25,8 +25,14 @@ The command gets these variables, which a project's test command may use or igno
   HARNESS_CHANGED_FILES   file listing paths changed against the base branch, one per line
   HARNESS_TEST_BASE       the base used for that list
 
+Focused runs (E99-F195). `--focused` runs verification.focused_test_command instead: the
+tests closest to the change, for a Builder hand-off and for a Reviewer round that ends in a
+reject. It never reads, writes or deletes a green receipt, so it can never stand in for the
+full gate, which still runs on the exact tree a Reviewer approves. With no
+focused_test_command configured, `--focused` runs the full gate (and says so).
+
 Usage:
-  test-gate.py [--fresh] [--command CMD] [--base REF]   run the gate
+  test-gate.py [--fresh] [--focused] [--command CMD] [--base REF]   run the gate
   test-gate.py --profile [--refresh]                    print (and cache) the machine profile
   test-gate.py --status                                 show who holds the slots
 
@@ -348,8 +354,10 @@ def write_receipt(tree, command, seconds):
 
 # ── run ──────────────────────────────────────────────────────────────────────────────────
 
-def run_gate(command, fresh, base):
-    tree = clean_tree()
+def run_gate(command, fresh, base, focused=False):
+    # A focused run decides nothing about the full gate: it reads, writes and deletes no
+    # receipt (tree None turns all three off).
+    tree = None if focused else clean_tree()
     # The same tree and command select different tests against a different base (projects
     # that use HARNESS_CHANGED_FILES), so the resolved base commit is part of the identity.
     ident = "%s\0base=%s" % (command, (git("rev-parse", base + "^{commit}") or base) if base else "")
@@ -387,7 +395,7 @@ def run_gate(command, fresh, base):
     fast = fast_tmp()
     if fast:
         env["HARNESS_FAST_TMP"] = fast
-    say("slot %d of %d, %d jobs%s: %s" % (number, slots, jobs,
+    say("%sslot %d of %d, %d jobs%s: %s" % ("focused, " if focused else "", number, slots, jobs,
                                          ", RAM temp " + fast if fast else "", command))
 
     started = time.monotonic()
@@ -435,7 +443,7 @@ def ago(ts):
 
 
 def main(argv):
-    fresh = refresh = False
+    fresh = refresh = focused = False
     command = base = None
     mode = "run"
     args = list(argv)
@@ -445,6 +453,8 @@ def main(argv):
             fresh = True
         elif a == "--refresh":
             refresh = True
+        elif a == "--focused":
+            focused = True
         elif a == "--profile":
             mode = "profile"
         elif a == "--status":
@@ -472,6 +482,11 @@ def main(argv):
         return 0
 
     try:
+        if focused and not command:
+            command = verification_value("focused_test_command")
+            if not command:
+                say("no verification.focused_test_command; running the full gate instead")
+                focused = False
         command = command or verification_value("test_command")
     except ValueError as err:
         say("cannot read %s; fix harness.config.yaml" % err)
@@ -479,7 +494,7 @@ def main(argv):
     if not command:
         say("verification.test_command is empty in harness.config.yaml; nothing to run")
         return 2
-    return run_gate(command, fresh, base_ref(base))
+    return run_gate(command, fresh, base_ref(base), focused)
 
 
 if __name__ == "__main__":
