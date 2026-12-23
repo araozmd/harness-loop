@@ -289,7 +289,7 @@ def refuse(findings, where):
     return 1
 
 
-def no_longer_none(harness_dir, repo):
+def no_longer_none(harness_dir, repo, name=None):
     """True when the manifest no longer marks `repo` as a `none` child (switched to
     installed, or its entry removed): a stale guard hook must then stay silent."""
     try:
@@ -301,7 +301,20 @@ def no_longer_none(harness_dir, repo):
         # PROVES the child left `none`, so the guard stays on. Failing open here would let
         # traces through exactly when the umbrella's config is broken.
         return False
-    return child_for(repo, repos) is None
+    name = name or os.environ.get("HARNESS_FOOTPRINT_CHILD") or None
+    if name:
+        # The hook names its child, so a moved clone is still found: stand down only when
+        # that entry is gone or no longer `none`.
+        entry = repos.get(name)
+        return entry is None or entry["footprint"] != "none"
+    # A hook from before the name was stamped: stand down only when the repo provably sits
+    # in an entry that is not `none`. Not finding it (a moved clone) keeps the guard on.
+    real = os.path.realpath(repo)
+    for e in repos.values():
+        root = os.path.realpath(e["abs"])
+        if e["footprint"] != "none" and (real == root or real.startswith(root + os.sep)):
+            return True
+    return False
 
 
 def hook_commit_msg(msgfile, harness_dir=HARNESS_DIR):
@@ -337,8 +350,10 @@ def commit_findings(repo, sha):
         for line in raw.splitlines():
             if line.startswith(("+++ ", "--- ")):
                 patch.append(line)
-            elif len(line) > n and "+" in line[:n] and "-" not in line[:n]:
-                patch.append("+" + line[n:])  # a line the merge adds, in plain-diff form
+            elif len(line) > n and line[:n] == "+" * n:
+                # written by the merge itself (in no parent); a line with " +" came from a
+                # parent and is that parent's commit's business, scanned on its own
+                patch.append("+" + line[n:])
         out += ["%s: %s" % (sha[:9], f) for f in findings_for_changes(ns, "\n".join(patch))]
     return out
 
@@ -380,14 +395,15 @@ def guard_path(harness_dir):
     return os.path.realpath(own if os.path.isfile(own) else os.path.abspath(__file__))
 
 
-def hook_text(name, harness_dir):
+def hook_text(name, harness_dir, child_name=""):
     guard = guard_path(harness_dir)
     args = '"$1"' if name == "commit-msg" else '"$@"'
     return ("#!/bin/sh\n%s (local to this clone; never committed)\n"
             "# Installed by the umbrella that drives this repo. If that umbrella is gone the\n"
             "# hook does nothing, so it never blocks you after you leave.\n"
             "G=%s\n[ -f \"$G\" ] || exit 0\ncommand -v python3 >/dev/null 2>&1 || exit 0\n"
-            "exec python3 \"$G\" %s %s\n" % (HOOK_MARK, shlex.quote(guard), name, args))
+            "HARNESS_FOOTPRINT_CHILD=%s exec python3 \"$G\" %s %s\n"
+            % (HOOK_MARK, shlex.quote(guard), shlex.quote(child_name), name, args))
 
 
 def hooks_dir(child):
@@ -402,7 +418,7 @@ def hooks_dir(child):
     return os.path.join(r.stdout.strip(), "hooks"), None
 
 
-def ensure_hooks(child, harness_dir):
+def ensure_hooks(child, harness_dir, child_name=""):
     """Returns (changed, problems)."""
     d, problem = hooks_dir(child)
     if problem:
@@ -411,7 +427,7 @@ def ensure_hooks(child, harness_dir):
     changed, problems = [], []
     for name in HOOK_NAMES:
         path = os.path.join(d, name)
-        want = hook_text(name, harness_dir)
+        want = hook_text(name, harness_dir, child_name)
         have = None
         if os.path.exists(path):
             with open(path, errors="replace") as fh:
@@ -783,7 +799,7 @@ def cmd_setup(harness_dir, names):
             continue
         tracked = tracked_footprint(child)
         removed = [] if tracked else clean_leftovers(child)
-        changed, problems = ensure_hooks(child, harness_dir)
+        changed, problems = ensure_hooks(child, harness_dir, n)
         state = "guard hooks %s" % ("installed" if changed else "ok")
         print("  invisible %-20s %s" % (n, state))
         for p in removed:
@@ -825,7 +841,7 @@ def cmd_audit(harness_dir):
                 os.path.join(child, ".git")):
             print("⚠️  invisible child %s: not a git checkout at %s" % (n, child))
             continue
-        changed, problems = ensure_hooks(child, harness_dir)
+        changed, problems = ensure_hooks(child, harness_dir, n)
         tracked = tracked_footprint(child)
         left = [] if tracked else untracked_harness(child)
         kept = [p for p in left if p.startswith(PROJECT_OWNED)]
@@ -880,10 +896,15 @@ def set_footprint(manifest, name, value):
         lines[fp_line] = "    footprint: %s" % value
     else:
         lines.insert(at + 1, "    footprint: %s" % value)
-    tmp = manifest + ".%d.tmp" % os.getpid()
+    target = os.path.realpath(manifest)  # a symlinked manifest keeps its link
+    tmp = target + ".%d.tmp" % os.getpid()
     with open(tmp, "w") as fh:
         fh.write("\n".join(lines))
-    os.replace(tmp, manifest)  # atomic: a guard hook never reads a half-written manifest
+    try:
+        os.chmod(tmp, os.stat(target).st_mode & 0o7777)
+    except OSError:
+        pass
+    os.replace(tmp, target)  # atomic: a guard hook never reads a half-written manifest
 
 
 def cmd_detach(harness_dir, name):

@@ -128,6 +128,21 @@ push HEAD:refs/heads/add-a; rc=$?
 check "pre-push refuses a merge that itself adds a harness file" '[ "$rc" != 0 ]'
 git -C "$A" reset -q --hard "$_base"; git -C "$A" branch -q -D side
 
+# an ordinary merge whose resolution keeps a parent's line is not the merge's own text
+printf 'one\n' > "$A/f.txt"; git -C "$A" add f.txt; cm -m "Add f"
+_base="$(git -C "$A" rev-parse HEAD)"
+git -C "$A" checkout -q -b side; printf 'one\nERR E12-F034 upstream code\n' > "$A/f.txt"; git -C "$A" commit -q -n -am "Upstream"
+git -C "$A" checkout -q "$_br"; printf 'one\nlocal line\n' > "$A/f.txt"; cm -am "Local"
+git -C "$A" merge -q --no-ff side >/dev/null 2>&1
+printf 'one\nERR E12-F034 upstream code\nlocal line\n' > "$A/f.txt"; git -C "$A" add f.txt; cm -n -m "Merge side"
+git -C "$A" update-ref refs/remotes/origin/up side
+_out="$(cd "$A" && python3 "$U/.harness/tools/footprint.py" --harness "$U/.harness" pre-push origin x 2>&1 <<EOF2
+refs/heads/x $(git -C "$A" rev-parse HEAD) refs/heads/x 0000000000000000000000000000000000000000
+EOF2
+)"
+check "pre-push does not blame a merge for a line kept from a parent" '! printf "%s" "$_out" | grep -q "$(git -C "$A" rev-parse --short=9 HEAD).*E12-F034"'
+git -C "$A" reset -q --hard "$_base"; git -C "$A" branch -q -D side; git -C "$A" update-ref -d refs/remotes/origin/up
+
 echo 'k: v' > "$A/sdd-tool.yaml"; git -C "$A" add sdd-tool.yaml
 cm -m "Add tool config"; rc=$?
 check "commit-msg passes a repo file that is merely named sdd-*" '[ "$rc" = 0 ]'
@@ -164,6 +179,20 @@ mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
 cm -m "Add x"; rc=$?
 check "stale hooks pass a harness file once the manifest entry is removed" '[ "$rc" = 0 ] && ! grep -q "^  api:" "$U/umbrella.manifest.yaml"'
 git -C "$A" reset -q --hard HEAD~1; rm -rf "$A/.harness"; cp "$T/manifest.bak" "$U/umbrella.manifest.yaml"
+# ...and a clone moved out of the umbrella is still guarded: the hook names its child
+M="$U/movable"; mkchild "$M"
+printf '  movable:\n    path: ./movable\n    footprint: none\n' >> "$U/umbrella.manifest.yaml"
+fp setup movable >/dev/null
+mv "$M" "$T/moved"
+mkdir -p "$T/moved/.harness"; echo x > "$T/moved/.harness/x"; git -C "$T/moved" add -f .harness/x
+git -C "$T/moved" commit -q -m "Add x" >/dev/null 2>&1; rc=$?
+check "hooks keep guarding a clone moved out of the umbrella" '[ "$rc" != 0 ]'
+rm -rf "$T/moved"
+python3 - "$U/umbrella.manifest.yaml" <<'PY'
+import re, sys
+p = sys.argv[1]; t = open(p).read()
+open(p, "w").write(re.sub(r"(?m)^  movable:\n(?:    .*\n)*", "", t))
+PY
 # ...but a manifest that is missing or empty proves nothing: the guard stays on
 mv "$U/umbrella.manifest.yaml" "$T/manifest.moved"
 mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
