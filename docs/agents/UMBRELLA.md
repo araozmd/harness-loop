@@ -118,7 +118,7 @@ monorepo. Each manifest entry says how much of the harness its child may hold:
 |---|---|---|
 | `commit-msg` hook | child `.git/hooks` (shared by its worktrees) | a message with a feature id or harness wording; staged harness paths or markers; a harness-style branch |
 | `pre-push` hook | same | the same checks over every commit being pushed, and the branch names |
-| Claude Code `PreToolUse` hook | umbrella `.claude/settings.json` | in a `none` child: `--no-verify`, `git commit -n`, `core.hooksPath` overrides, `gh label`, and gh PR or issue titles and bodies (including `--body-file`) with harness markers |
+| Claude Code `PreToolUse` hook | umbrella `.claude/settings.json` | in a `none` child: `--no-verify`, `git commit -n`, `core.hooksPath` overrides, labels (`gh label`, `--label`/`--add-label`), and gh PR, issue and `gh api` text (titles, bodies, `--body-file`, `-f`/`-F` fields, `--input`) with harness markers |
 | `wait-for-codex.sh preflight` | the PR loop | running at all in a `none` child (exit 13) |
 | `init.sh` audit | coordinator | re-installs missing or stale hooks and the Claude hook; reports a committed old install, leftovers, and hooks it may not install |
 
@@ -127,6 +127,11 @@ umbrella is gone they do nothing, so they never block you after you leave. When 
 sets `core.hooksPath` (husky and similar) or has a `commit-msg`/`pre-push` hook of its own,
 the guard is not installed there and the audit says so; the Claude hook and the
 Reviewer's checks still apply. Markers are listed in `tools/footprint.py`.
+
+The Claude hook is a backstop, not a sandbox. It reads the commands an agent runs, and a
+command line can say the same thing many ways (`gh` alone has dozens of flags). The git
+hooks are what stop a commit or a push that carries a trace; the Claude hook catches PR and
+issue text, which never passes through git.
 
 **How agents work in a `none` child.** From the umbrella, as the Orchestrator's "Invisible children" section says: no child
 board (the umbrella slice is the Builder's precondition), slice `.tasks`/`.tests` kept

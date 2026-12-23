@@ -10757,7 +10757,21 @@ promotion_read_manifest() {
   ' "$_prm"
 }
 
-# promotion_seed_manifest <live> <key> <path> <init> <test> <delegate> <scaffold>
+# draft_footprint <draft> <key> — the entry's own `footprint:` value, or nothing when the
+#   entry has no such key (unlike manifest_footprint, which reads "no key" as installed).
+draft_footprint() {
+  [ -f "$1" ] || return 0
+  awk -v n="$2" '
+    /^repos:[[:space:]]*(#.*)?$/ { r=1; next }
+    r && /^[^[:space:]#]/ { r=0 }
+    !r { next }
+    $0 ~ ("^  " n ":[[:space:]]*(#.*)?$") { e=1; next }
+    e && /^  [^[:space:]#]/ { e=0 }
+    e && /^    footprint:/ { v=$0; sub(/^    footprint:[[:space:]]*/, "", v); sub(/[[:space:]]*#.*$/, "", v); gsub(/["'"'"']/, "", v); print v; exit }
+  ' "$1"
+}
+
+# promotion_seed_manifest <live> <key> <path> <init> <test> <delegate> <scaffold> [footprint]
 #   Ensure the live manifest has a top-level `repos:` and insert the entry (with the
 #   REAL draft fields, not manifest_upsert's TODO placeholders) ONLY when the key is
 #   absent under `repos:`. Mirrors manifest_upsert's scoping: a same-named two-space key
@@ -10766,7 +10780,7 @@ promotion_read_manifest() {
 #   empty draft scalar `""` is treated as absent).
 promotion_seed_manifest() {
   _psm_live="$1"; _psm_key="$2"; _psm_path="$3"
-  _psm_init="$4"; _psm_test="$5"; _psm_delegate="$6"; _psm_scaffold="$7"
+  _psm_init="$4"; _psm_test="$5"; _psm_delegate="$6"; _psm_scaffold="$7"; _psm_fp="${8:-}"
   [ -n "$_psm_init" ] || _psm_init='./init.sh'
   [ -n "$_psm_test" ] || _psm_test='""'
   [ -n "$_psm_delegate" ] || _psm_delegate='""'
@@ -10792,6 +10806,7 @@ promotion_seed_manifest() {
     printf '    test_command: %s\n' "$_psm_test"
     printf '    delegate_cmd: %s\n' "$_psm_delegate"
     if [ -n "$_psm_scaffold" ]; then printf '    scaffold_cmd: %s\n' "$_psm_scaffold"; fi
+    if [ -n "$_psm_fp" ]; then printf '    footprint: %s\n' "$_psm_fp"; fi
   } > "$_psm_blk"
   if ! awk -v blkfile="$_psm_blk" '
        /^repos:[[:space:]]*$/ { print; in_repos=1; next }
@@ -11343,7 +11358,14 @@ PROM_APPLY
     # diverge unobserved).
     _ps_live="$(promotion_rebase_path "$_prom_draft_dir" "$UMB" "$_ps_key" "$_ps_path")" \
       || die "promotion: cannot re-base entry '$_ps_key' (internal inconsistency)"
-    promotion_seed_manifest "$UMB/umbrella.manifest.yaml" "$_ps_key" "$_ps_live" "$_ps_init" "$_ps_test" "$_ps_delegate" "$_ps_scaffold"
+    # E99-F196: a promoted child is new, so it takes the draft's own footprint, else the
+    # new-child default; a child that already holds an install stays installed. Without
+    # this the seeded entry had no key, read as installed, and got a full install.
+    _ps_fp="$(draft_footprint "$_prom_draft_dir/$(basename -- "$FROM_MANIFEST")" "$_ps_key")"
+    if [ -z "$_ps_fp" ]; then
+      if [ -f "$UMB/$_ps_key/.harness/.harness-version" ]; then _ps_fp=installed; else _ps_fp="$FOOTPRINT_DEFAULT"; fi
+    fi
+    promotion_seed_manifest "$UMB/umbrella.manifest.yaml" "$_ps_key" "$_ps_live" "$_ps_init" "$_ps_test" "$_ps_delegate" "$_ps_scaffold" "$_ps_fp"
   done <<PROM_SEED
 $_promotion_entries
 PROM_SEED

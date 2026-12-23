@@ -652,6 +652,17 @@ def gh_words(w):
 LABEL_FLAGS = ("--label", "-l", "--add-label", "--remove-label")
 
 
+def read_text(cwd, name, raw):
+    """A file's text for scanning; `-` means stdin, so the whole command (a here-doc) is used."""
+    if name == "-":
+        return [raw]
+    try:
+        with open(os.path.join(cwd, os.path.expanduser(name)), errors="replace") as fh:
+            return [fh.read()]
+    except OSError:
+        return []
+
+
 def gh_text_values(w, cwd, raw):
     """Text values in a gh pr|issue|api call: titles, bodies, body files, api fields."""
     vals = []
@@ -660,7 +671,14 @@ def gh_text_values(w, cwd, raw):
         nxt = w[i + 1] if i + 1 < len(w) else None
         flag, _, inline = tok.partition("=")
         if api and flag in ("-f", "-F", "--field", "--raw-field") and (inline or nxt):
-            vals.append(tok[len(flag) + 1:] if inline else nxt)
+            val = tok[len(flag) + 1:] if inline else nxt
+            vals.append(val)
+            key, _, ref = val.partition("=")
+            if flag in ("-F", "--field") and ref.startswith("@"):
+                vals += read_text(cwd, ref[1:], raw)  # -F key=@file reads the value from a file
+            continue
+        if api and flag == "--input" and (inline or nxt):
+            vals += read_text(cwd, inline or nxt, raw)  # the whole request body
             continue
         if flag in ("--body-file", "-F") and (inline or nxt) == "-":
             vals.append(raw)  # body on stdin (a here-doc): scan the whole command

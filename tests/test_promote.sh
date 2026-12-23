@@ -801,4 +801,25 @@ test_board_and_project_state_preserved() {
 }
 test_board_and_project_state_preserved
 
+# ── E99-F196: a promoted child keeps the draft's footprint, else takes the new-child default ──
+test_promotion_carries_footprint() {
+  _u="$T/fp"; _d="$_u/.harness/umbrella.manifest.draft.yaml"
+  build_single "$_u"; write_draft "$_d"
+  awk '{ print } /^  alpha:$/ { print "    footprint: none" }' "$_d" > "$_d.tmp" && mv "$_d.tmp" "$_d"
+  _rc="$(promote "$_u" "$_d" "$T/fp.out" "$T/fp.err")"
+  [ ! -e "$_u/alpha/.harness" ] \
+    || fail "E99-F196: a draft entry with footprint: none got a full child install (rc=$_rc)"
+  grep -A8 '^  alpha:' "$_u/umbrella.manifest.yaml" | grep -q 'footprint: none' \
+    || fail "E99-F196: the live entry lost the draft's footprint: none"
+  [ -f "$_u/beta/.harness/.harness-version" ] \
+    || fail "E99-F196: an entry with no footprint did not take the (pinned installed) default"
+  _u="$T/fp2"; _d="$_u/.harness/umbrella.manifest.draft.yaml"
+  build_single "$_u"; write_draft "$_d"
+  _rc=0; HARNESS_DEFAULT_FOOTPRINT=none sh "$INSTALL" --umbrella "$_u" --from-manifest "$_d" >"$T/fp2.out" 2>&1 || _rc=$?
+  [ ! -e "$_u/beta/.harness" ] \
+    || fail "E99-F196: with the default none, a promoted child still got a full install (rc=$_rc)"
+  pass "promotion carries the draft's footprint and applies the new-child default (E99-F196) [test_promotion_carries_footprint]"
+}
+test_promotion_carries_footprint
+
 echo "All promote tests passed."

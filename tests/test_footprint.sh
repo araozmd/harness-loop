@@ -208,6 +208,12 @@ hook "$(ev "$A" 'gh issue edit 3 --add-label=needs-human')"; rc=$?
 check "claude-hook blocks --add-label on gh issue edit" '[ "$rc" = 2 ]'
 hook "$(ev "$A" 'gh pr create --title "Add a" --body "Adds a."')"; rc=$?
 check "claude-hook passes a plain gh pr create" '[ "$rc" = 0 ]'
+printf '{"body":"Implements E03-F01"}' > "$A/body.json"
+hook "$(ev "$A" 'gh api repos/acme/api/issues/1/comments --input body.json')"; rc=$?
+check "claude-hook scans a gh api --input file" '[ "$rc" = 2 ]'
+hook "$(ev "$A" 'gh api repos/acme/api/issues/1/comments -F body=@body.json')"; rc=$?
+check "claude-hook scans a gh api -F key=@file value" '[ "$rc" = 2 ]'
+rm -f "$A/body.json"
 git -C "$A" remote set-url origin "$T/remote.git"
 git -C "$A" worktree add -q "$T/api-wt" -b feature-x
 hook "$(ev "$T/api-wt" 'git push --no-verify')"; rc=$?
@@ -235,9 +241,9 @@ check "check-text flags a marker in a Markdown heading" '[ "$rc" = 1 ]'
 
 # ── audit (init.sh) ──────────────────────────────────────────────────────────────────
 rm -f "$A/.git/hooks/pre-push"
-( cd "$U/.harness" && sh init.sh ) >"$T/init.log" 2>&1
+( cd "$U/.harness" && bash init.sh ) >"$T/init.log" 2>&1
 check "init re-installs a missing guard hook" 'grep -q "invisible child api: guard hooks re-installed (pre-push)" "$T/init.log" && [ -x "$A/.git/hooks/pre-push" ]'
-( cd "$U/.harness" && sh init.sh ) >"$T/init.log" 2>&1
+( cd "$U/.harness" && bash init.sh ) >"$T/init.log" 2>&1
 check "init reports a clean none child" 'grep -q "invisible child api: no harness files, guard hooks ok" "$T/init.log"'
 sed -i "s|^G=.*|G=/nowhere/footprint.py|" "$A/.git/hooks/commit-msg"
 fp audit >"$T/audit.log"
