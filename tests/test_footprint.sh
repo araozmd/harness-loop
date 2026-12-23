@@ -379,6 +379,19 @@ check "test-gate --child runs the manifest command in the child" '[ "$rc" = 0 ] 
 rm -f "$A/gate-ran.txt"
 ( cd "$T/api-wt" && HARNESS_TEST_WAIT=5 python3 "$U/.harness/tools/test-gate.py" --child api --fresh ) >"$T/gate.log" 2>&1; rc=$?
 check "test-gate --child tests the worktree it runs in" '[ "$rc" = 0 ] && [ -f "$T/api-wt/gate-ran.txt" ] && [ ! -e "$A/gate-ran.txt" ]'
+# A focused child run narrows to the files changed since the child's own last full green:
+# both runs must name the gate by the CHILD's full command, not the umbrella's.
+python3 - "$U/umbrella.manifest.yaml" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s = s.replace('    test_command: "pwd > gate-ran.txt"\n',
+              '    test_command: "true"\n    focused_test_command: "true"\n', 1)
+open(p, "w").write(s)
+PY
+( cd "$A" && git status --porcelain | grep -q . && { git add -A; git commit -q -m wip; }; true )
+( cd "$U" && HARNESS_TEST_WAIT=5 python3 .harness/tools/test-gate.py --child api ) >"$T/gate.log" 2>&1
+( cd "$U" && HARNESS_TEST_WAIT=5 python3 .harness/tools/test-gate.py --child api --focused ) >"$T/gate.log" 2>&1; rc=$?
+check "test-gate --child --focused finds the child's last green" '[ "$rc" = 0 ] && grep -q "since the last full green" "$T/gate.log"'
 ( cd "$U" && python3 .harness/tools/test-gate.py --child left ) >"$T/gate.log" 2>&1; rc=$?
 check "test-gate --child refuses an empty test_command" '[ "$rc" = 2 ] && grep -q "test_command for left is empty" "$T/gate.log"'
 ( cd "$U" && python3 .harness/tools/test-gate.py --child nope ) >"$T/gate.log" 2>&1; rc=$?

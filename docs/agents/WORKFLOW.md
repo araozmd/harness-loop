@@ -551,6 +551,15 @@ a run checks.
   needs the full suite. The full gate runs once, on the exact tree the Reviewer approves. A
   focused run reads and writes no receipt, so it can never count as the full gate. With no
   `focused_test_command`, `--focused` runs the full gate.
+- **Focused on the change since the last green (E99-F197).** A full-gate pass also records
+  its tree as the worktree's last green. A later `--focused` run then hands the command only
+  the files changed since that tree (`HARNESS_CHANGED_FROM` names it), not the whole PR
+  against the base: the rest already passed. `--fresh`, or no green in the last 12 hours,
+  lists against the base again. This repository's `tools/focused-tests.sh` picks suites with
+  `tools/test-select.py`. For a file most suites use (`harness-install.sh`, `init.sh`, …) it
+  picks the suites that name a term the diff changed (a flag, an env var, a function, a key,
+  a path), plus a small smoke set. Run `python3 tools/test-select.py --replay 30` to see how
+  it does on recent merged PRs.
 - **What the command gets.** `HARNESS_TEST_JOBS` (workers for this run),
   `HARNESS_CHANGED_FILES` (a file listing paths changed against the base branch),
   `HARNESS_TEST_BASE`, and `HARNESS_FAST_TMP` (a private directory in RAM, only when memory

@@ -4,6 +4,21 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
+## [0.120.0] — 2026-12-23
+
+### Changed — focused rounds test only what changed (E99-F197)
+- **Since the last green.** A full-gate pass records its tree as this worktree's last green.
+  `test-gate.py --focused` then lists only the files changed since that tree
+  (`HARNESS_CHANGED_FROM`), not the whole PR against the base. `--fresh` or no green in
+  12 hours lists against the base as before.
+- **`tools/test-select.py`** picks this repository's focused suites. A file named by fewer
+  than ~30% of suites picks the suites that name it, as before. For a file most suites use,
+  it picks the suites that name a term the diff changed (flag, env var, snake_case name,
+  path, backticked phrase), plus a smoke set; no telling term ⇒ every suite that names it.
+  Suites reached through a `tests/lib` helper count. `--replay N` measures it on merged PRs.
+- Replayed on the last 30 merged PRs: first round 70% → 56% of suites, later rounds 28%,
+  and every suite those PRs edited was still picked.
+
 ## [0.119.0] — 2026-12-23
 
 ### Fixed — a full test gate that can go green (E99-F198)
