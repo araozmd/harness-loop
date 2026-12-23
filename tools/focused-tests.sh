@@ -11,7 +11,8 @@
 #   - shared test plumbing, or no change list: every suite;
 #   - a changed file no suite names: listed as UNTRACED, never hidden.
 # Picking too much is safe; picking too little only delays a failure to the full gate, which
-# still runs (`sh tools/run-tests.sh`) on the tree a Reviewer approves, and to CI.
+# still runs (`sh tools/run-tests.sh`) on the tree a Reviewer approves. This repository has
+# no CI test run, so that full gate is the only net: a miss here waits for it.
 #
 # Exit codes: run-tests.sh's own; 0 with "nothing to run" when no suite is picked.
 
