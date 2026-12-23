@@ -504,7 +504,7 @@ PYN10
     if [ "$_v" = bom ]; then printf '\357\273\277'; else :; fi > "$TGT/.pi/settings.json"
     printf '{"x":"\377","packages":["npm:a\\n\\nUser packages:\\n  npm:pi-subagents@0.78.0\\n    /proc/self/cwd/.pi/npm/node_modules/pi-subagents"]}' >> "$TGT/.pi/settings.json"
     agsnap "$CD/home/.pi/agent" > "$CD/snap.0" 2>&1
-    ( cd "$TGT" && env -i PATH="$STUBDIR:$SBPATH" HOME="$CD/home" CODEX_HOME="$CD/ch" STUB_CTL="$CTL" STUB_LOG="$LOG" sh "$INST" $ARGS --pi-deps=check . ) </dev/null >"$OUT" 2>"$ERR" || fail "$CELL: exit non-zero"
+    ( cd "$TGT" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$STUBDIR:$SBPATH" HOME="$CD/home" CODEX_HOME="$CD/ch" STUB_CTL="$CTL" STUB_LOG="$LOG" sh "$INST" $ARGS --pi-deps=check . ) </dev/null >"$OUT" 2>"$ERR" || fail "$CELL: exit non-zero"
     ! grep -q "pinned 0.78.0" "$OUT" || fail "$CELL: the forged pin read pinned: $(grep 'pi-subagents:' "$OUT")"
     ! grep -q "install: not needed" "$OUT" || fail "$CELL: the forged pin read 'not needed'"
   done
@@ -608,7 +608,7 @@ test_runner_hygiene() {
   if command -v setsid >/dev/null 2>&1; then
     mkcell hyg-setsid; CELL=hyg-setsid; ctl "version ok:1.2.0\n" "install setsid-real"
     _t0="$(date +%s)"
-    { env -i PATH="$STUBDIR:$SBPATH" HOME="$CD/home" CODEX_HOME="$CD/ch" STUB_CTL="$CTL" STUB_LOG="$LOG" sh "$INST" $ARGS --pi-deps=install "$TGT" </dev/null 2>&1; } | cat > "$OUT"
+    { env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$STUBDIR:$SBPATH" HOME="$CD/home" CODEX_HOME="$CD/ch" STUB_CTL="$CTL" STUB_LOG="$LOG" sh "$INST" $ARGS --pi-deps=install "$TGT" </dev/null 2>&1; } | cat > "$OUT"
     _t1="$(date +%s)"
     [ $((_t1 - _t0)) -lt 8 ] || fail "N9: a setsid grandchild held the installer's output open for $((_t1 - _t0)) s"
     hasl "install: installed and verified"
@@ -710,7 +710,7 @@ EOF
   _cmd="$(sed -n 's/^   pi preflight: install: not approved — run: //p' "$OUT")"
   [ -n "$_cmd" ] || fail "R8: no printed command for a quoted path"
   : > "$LOG"
-  env -i PATH="$STUBDIR:$SANDBOX_PATH" HOME="$CD/home" STUB_CTL="$CTL" STUB_LOG="$LOG" sh -c "$_cmd" >/dev/null 2>&1 \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$STUBDIR:$SANDBOX_PATH" HOME="$CD/home" STUB_CTL="$CTL" STUB_LOG="$LOG" sh -c "$_cmd" >/dev/null 2>&1 \
     || fail "R8: the printed command does not run under sh -c"
   [ "$(ncalls install)" = 1 ] || fail "R8: the printed command did not call pi install once: $(cat "$LOG")"
   grep -q "^argv=\[install\] \[-l\] \[-a\] \[npm:pi-subagents@0.78.0\] 	cwd=$(cd "$TGT" && pwd -P)	" "$LOG" || fail "R8: the printed command ran with the wrong argv/cwd: $(cat "$LOG")"

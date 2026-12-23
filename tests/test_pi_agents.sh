@@ -40,10 +40,10 @@ pass() { echo "ok - $1"; }
 # on a machine with pi in /usr/bin, dropping it took awk and sed along (E99-F198).
 . "$SRC/tests/lib/path_without.sh"
 SANDBOX_PATH="$(path_without "$T" pi)"
-env -i PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 \
+env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 \
   && fail "sandbox setup: 'pi' still resolves on the sandbox PATH — the 127 and stub cases would test this machine"
 for _c in awk sed grep sort tr cp mv rm mkdir cat cmp mktemp find python3 git readlink cksum ln xargs; do
-  env -i PATH="$SANDBOX_PATH" sh -c "command -v $_c" >/dev/null 2>&1 \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c "command -v $_c" >/dev/null 2>&1 \
     || fail "sandbox setup: '$_c' is missing from the sandbox PATH"
 done
 
@@ -58,7 +58,7 @@ inst_with() {
   _iw_path="$SANDBOX_PATH"
   if [ "$_iw_bin" != "-" ]; then _iw_path="$_iw_bin:$SANDBOX_PATH"; fi
   _iw_rc=0
-  env -i PATH="$_iw_path" HOME="$T/home" CODEX_HOME="$T/ch" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_iw_path" HOME="$T/home" CODEX_HOME="$T/ch" \
     sh "$_iw_inst" "$@" </dev/null >"$OUT" 2>&1 || _iw_rc=$?
   return "$_iw_rc"
 }
@@ -776,7 +776,7 @@ test_dispatch_argv_and_passthrough() {
   rm -f "$_t/.pi/agents/r2d2.md"
   # (e) a RELATIVE task path, from the task's own directory, still reaches pi (resolved before the cd)
   rm -rf "$_log"; mkdir -p "$_log"
-  ( cd "$T/dir with space" && env -i PATH="$STUBBIN:$SANDBOX_PATH" HOME="$T/home" STUB_LOG="$_log" \
+  ( cd "$T/dir with space" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$STUBBIN:$SANDBOX_PATH" HOME="$T/home" STUB_LOG="$_log" \
       "$_t/.harness/tools/pi-dispatch.sh" reviewer "task file.md" ) >"$T/d.out" 2>"$T/d.err" \
     || { cat "$T/d.err" >&2; fail "R7e: a relative task path was not resolved before the cd"; }
   case "$(argv_i "$_log" 8)" in *"--tools evil"*) ;; *) fail "R7e: the relative task's contents did not reach pi" ;; esac
@@ -986,7 +986,7 @@ test_pi_agents_owned_paths() {
   _t3="$(new_target r9i)"; cp -a "$T/base-true/." "$_t3/"
   ( cd "$_t3" && git init -q && git config user.email t@example.com && git config user.name t \
     && git add -A && git commit -q -m base ) >/dev/null 2>&1
-  ( cd "$_t3" && env -i PATH="$SANDBOX_PATH" HOME="$T/home" ./.harness/init.sh ) >"$OUT" 2>&1 \
+  ( cd "$_t3" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" HOME="$T/home" ./.harness/init.sh ) >"$OUT" 2>&1 \
     || { cat "$OUT" >&2; fail "R9: ./.harness/init.sh failed in a committed pi target"; }
   pass "harness-owned-paths claims role stamps only while pi is listed and every component is safe (R9)"
 }
@@ -1002,7 +1002,7 @@ self_fixture() {
   rm -rf "$_sf/.pi"
   printf '%s\n' "$_sf"
 }
-self_run() { env -i PATH="$SANDBOX_PATH" HOME="$T/home" CODEX_HOME="$T/ch" sh "$1/harness-install.sh" "$2" ${3:+"$3"} </dev/null >"$OUT" 2>&1; }
+self_run() { env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" HOME="$T/home" CODEX_HOME="$T/ch" sh "$1/harness-install.sh" "$2" ${3:+"$3"} </dev/null >"$OUT" 2>&1; }
 
 test_self_emits_pi() {
   # (a) bare --self
@@ -1027,7 +1027,7 @@ test_self_emits_pi() {
   ( cd "$F" && find .pi .claude -type f | sort | while IFS= read -r _f; do cksum "$_f"; done ) | cmp -s - "$T/self.b1" || fail "R10e: a second --self changed bytes"
   # (R7e) the source-layout dispatcher resolves the repository itself as the project root
   _log="$T/self-log"; rm -rf "$_log"; mkdir -p "$_log" "$T/elsewhere"; echo "task" > "$T/self-task.md"
-  ( cd "$T/elsewhere" && env -i PATH="$STUBBIN:$SANDBOX_PATH" HOME="$T/home" STUB_LOG="$_log" \
+  ( cd "$T/elsewhere" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$STUBBIN:$SANDBOX_PATH" HOME="$T/home" STUB_LOG="$_log" \
       "$F/tools/pi-dispatch.sh" scout "$T/self-task.md" ) >/dev/null 2>"$T/d.err" || { cat "$T/d.err" >&2; fail "R7e: the source-layout dispatcher failed"; }
   [ "$(cat "$_log/cwd")" = "$(cd "$F" && pwd -P)" ] || fail "R7e: the source-layout root is '$(cat "$_log/cwd")', not the repository"
   grep -q 'selected Claude/Codex/OpenCode/pi source glue reconciled' "$OUT" || fail "R10: the --self success line does not name pi"

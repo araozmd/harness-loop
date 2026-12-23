@@ -50,7 +50,7 @@ frun() {
   done
   [ "$_fr_seen" = 1 ] || set -- "$@" sh "$TOOL"
   _fr_rc=0
-  ( cd "$T/run" && env -i PATH="$PATH" HOME="$T/run/home" "$@" ) >"$T/cap/out" 2>"$T/cap/err" || _fr_rc=$?
+  ( cd "$T/run" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HOME="$T/run/home" "$@" ) >"$T/cap/out" 2>"$T/cap/err" || _fr_rc=$?
   printf '%s\n' "$_fr_rc" > "$T/cap/rc"
 }
 out() { cat "$T/cap/out"; }

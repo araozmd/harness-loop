@@ -1215,9 +1215,9 @@ done
 # `bash` must ALSO be reachable through the shim: init.sh is a BASH script
 # (`#!/usr/bin/env bash` + `set -o pipefail`) and must be invoked with bash, so a
 # shim without bash cannot run the scenario at all.
-if ! env -i PATH="$SHIM" sh -c 'command -v grep' >/dev/null 2>&1 \
-   || ! env -i PATH="$SHIM" sh -c 'command -v bash' >/dev/null 2>&1 \
-   || env -i PATH="$SHIM" sh -c 'command -v python3' >/dev/null 2>&1; then
+if ! env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SHIM" sh -c 'command -v grep' >/dev/null 2>&1 \
+   || ! env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SHIM" sh -c 'command -v bash' >/dev/null 2>&1 \
+   || env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SHIM" sh -c 'command -v python3' >/dev/null 2>&1; then
   # Some environments expose python3 from a builtins dir we can't exclude; skip.
   rm -rf "$SBX"
   pass "R14py3 (skipped: cannot construct a python3-less PATH in this environment)"
@@ -1233,7 +1233,7 @@ else
   # must-fail assertion below passes vacuously) but the output names no python3,
   # so the message greps fail and the whole suite goes red on CI while passing on
   # macOS, where /bin/sh is bash in POSIX mode and does support pipefail.
-  if ( cd "$SBX" && env -i PATH="$SHIM" HOME="$SBX" bash ./init.sh ) >"$_out" 2>&1; then
+  if ( cd "$SBX" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SHIM" HOME="$SBX" bash ./init.sh ) >"$_out" 2>&1; then
     cat "$_out" >&2
     rm -rf "$SBX"
     fail "R14py3: init.sh reported success with python3 absent (must hard-fail — the mandatory lock helper needs python3)"

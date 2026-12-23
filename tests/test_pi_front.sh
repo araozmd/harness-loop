@@ -29,10 +29,10 @@ pass() { echo "ok - $1"; }
 # on a machine with pi in /usr/bin, dropping it took awk and sed along (E99-F198).
 . "$SRC/tests/lib/path_without.sh"
 SANDBOX_PATH="$(path_without "$T" pi)"
-env -i PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 \
+env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 \
   && fail "sandbox setup: 'pi' still resolves on the sandbox PATH — R9 absence would test this machine"
 for _c in awk sed grep sort tr cp mv rm mkdir cat cmp mktemp find python3 git; do
-  env -i PATH="$SANDBOX_PATH" sh -c "command -v $_c" >/dev/null 2>&1 \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c "command -v $_c" >/dev/null 2>&1 \
     || fail "sandbox setup: '$_c' is missing from the sandbox PATH"
 done
 
@@ -48,10 +48,10 @@ inst() {
   if [ "$_i_bin" != "-" ]; then _i_path="$_i_bin:$SANDBOX_PATH"; fi
   _i_rc=0
   if [ "$_i_env" = "-" ]; then
-    env -i PATH="$_i_path" HOME="$T/home" CODEX_HOME="$T/ch" \
+    env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_i_path" HOME="$T/home" CODEX_HOME="$T/ch" \
       sh "$INST" "$@" </dev/null >"$OUT" 2>&1 || _i_rc=$?
   else
-    env -i PATH="$_i_path" HOME="$T/home" CODEX_HOME="$T/ch" "$_i_env" \
+    env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_i_path" HOME="$T/home" CODEX_HOME="$T/ch" "$_i_env" \
       sh "$INST" "$@" </dev/null >"$OUT" 2>&1 || _i_rc=$?
   fi
   return "$_i_rc"
@@ -412,7 +412,7 @@ test_pi_host_detection() {
   _t="$(new_target r8a)"; ok_inst - PI_CODING_AGENT=true --agents=host "$_t"
   [ "$(agents_of "$_t")" = pi ] || fail "R8: PI_CODING_AGENT=true selected '$(agents_of "$_t")', expected pi"
   _t="$(new_target r8b)"
-  env -i PATH="$SANDBOX_PATH" HOME="$T/home" CODEX_HOME="$T/ch" PI_CODING_AGENT=true CLAUDECODE=1 \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" HOME="$T/home" CODEX_HOME="$T/ch" PI_CODING_AGENT=true CLAUDECODE=1 \
     sh "$INST" --agents=host "$_t" </dev/null >"$OUT" 2>&1 || fail "R8: nested markers install failed"
   [ "$(agents_of "$_t")" = claude ] || fail "R8: two markers were not undetected (got '$(agents_of "$_t")')"
   _t="$(new_target r8c)"; ok_inst - AI_AGENT=pi --agents=host "$_t"
@@ -487,7 +487,7 @@ test_pi_owned_paths() {
   _t="$(new_target r10i)"; ok_inst - - --agents=pi "$_t"
   (cd "$_t" && git init -q && git config user.email t@example.com && git config user.name t \
     && git add -A && git commit -q -m base) >/dev/null 2>&1
-  (cd "$_t" && env -i PATH="$SANDBOX_PATH" HOME="$T/home" ./.harness/init.sh) >"$OUT" 2>&1 \
+  (cd "$_t" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" HOME="$T/home" ./.harness/init.sh) >"$OUT" 2>&1 \
     || { cat "$OUT" >&2; fail "R10: ./.harness/init.sh failed in a committed pi target"; }
   pass "harness-owned-paths reports pi templates only while pi is listed and the ledger is trustworthy (R10)"
 }
@@ -545,7 +545,7 @@ pi=raise" ] || fail "R11: a pi-only tiered target did not arm on thinking: $(cat
   _ov project-symlink unstamped
   rm -f "$_ps" "$T/theme.json"
   # No HOME and PI_CODING_AGENT_DIR unset: the user agent dir cannot be resolved.
-  env -i PATH="$SANDBOX_PATH" CODEX_HOME="$T/ch" sh "$INST" --agents=pi "$_c" </dev/null >"$OUT" 2>&1 \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" CODEX_HOME="$T/ch" sh "$INST" --agents=pi "$_c" </dev/null >"$OUT" 2>&1 \
     || { cat "$OUT" >&2; fail "setup: the no-HOME install exited non-zero"; }
   [ "$(cat "$_c/.harness/.escalation-arming")" = "blocked
 pi=unstamped" ] || fail "R11ov(no-home): expected blocked/pi=unstamped: $(cat "$_c/.harness/.escalation-arming")"
@@ -585,7 +585,7 @@ pi=unstamped" ] || fail "R11ov(no-home): expected blocked/pi=unstamped: $(cat "$
   )
   _root_ov() { # <label> <expected verdict> <settings json>   (HOME from $_ro_h)
     printf '%s\n' "$3" > "$T/rootpi/settings.json"
-    _ro_run env -i PATH="$SANDBOX_PATH" HOME="$_ro_h" CODEX_HOME="$T/ch" sh "$INST" --agents=pi "$_d" \
+    _ro_run env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" HOME="$_ro_h" CODEX_HOME="$T/ch" sh "$INST" --agents=pi "$_d" \
       </dev/null >"$OUT" 2>&1 || { cat "$OUT" >&2; fail "setup: the root-walk install ($1) exited non-zero"; }
     [ "$(sed -n 2p "$_d/.harness/.escalation-arming")" = "pi=$2" ] \
       || fail "R11ov(root-$1): expected pi=$2: $(cat "$_d/.harness/.escalation-arming")"
