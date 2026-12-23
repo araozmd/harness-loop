@@ -438,6 +438,11 @@ PROJECT_OWNED = tuple(".harness/" + p for p in (
     "progress/", "umbrella.manifest.draft.yaml"))
 
 
+# Settings glue (opencode.json) is shared with the operator's own keys, so a harness mention
+# never proves the whole file is ours: cleanup keeps it, detach saves a copy before removing.
+MIXED = ("opencode.json",)
+
+
 def untracked_harness(child):
     r = git(child, "ls-files", "-z", "--others", "--", ".harness")
     return [p for p in r.stdout.split("\0") if p]
@@ -458,6 +463,8 @@ def clean_leftovers(child):
     for p in sorted(paths):
         if p.startswith(PROJECT_OWNED):
             continue  # specs, board, config: the operator's work, never ours to delete
+        if p in MIXED:
+            continue  # may hold the operator's own settings
         if not is_harness_file(child, p):
             continue
         full = os.path.join(child, p)
@@ -681,6 +688,11 @@ def cmd_setup(harness_dir, names):
         for p in removed:
             print("     removed leftover: %s" % p)
         kept = [] if tracked else [p for p in untracked_harness(child) if p.startswith(PROJECT_OWNED)]
+        mixed = [p for p in MIXED if not tracked and os.path.isfile(os.path.join(child, p))
+                 and is_harness_file(child, p)]
+        if mixed:
+            print("     ⚠️  kept %s: it may hold your own settings; remove the harness lines by hand"
+                  % ", ".join(mixed))
         if kept:
             print("     ⚠️  kept %d file(s) of your own work in .harness/ (e.g. %s); move them "
                   "to the umbrella, then delete the child's .harness/" % (len(kept), kept[0]))
@@ -790,10 +802,10 @@ def cmd_detach(harness_dir, name):
     # Your own specs, board or config committed there are copied to the umbrella first:
     # removing them from the child must never be the only copy you have.
     saved = os.path.join(harness_dir, "detached", name)
-    mine = [p for p in tracked if p.startswith(PROJECT_OWNED)]
+    mine = [p for p in tracked if p.startswith(PROJECT_OWNED) or p in MIXED]
     for p in mine:
         blob = subprocess.run(["git", "-C", child, "show", "HEAD:" + p], capture_output=True)
-        dest = os.path.join(saved, p[len(".harness/"):])
+        dest = os.path.join(saved, p[len(".harness/"):] if p.startswith(".harness/") else p)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as fh:
             fh.write(blob.stdout)

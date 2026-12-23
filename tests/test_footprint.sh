@@ -214,12 +214,14 @@ echo '{}' > "$L/.harness/state/tasks.json"
 echo 'Read `.harness/agents/builder.md`.' > "$L/.claude/agents/builder.md"
 echo 'Run `.harness/init.sh` first.' > "$L/.claude/commands/sdd-next.md"
 echo mine > "$L/.claude/commands/deploy.md"
+echo '{"provider":{"mine":{}},"instructions":[".harness/AGENTS.md"]}' > "$L/opencode.json"
 printf '<!-- harness:begin -->\nx\n<!-- harness:end -->\n' > "$L/AGENTS.md"
 printf '  left:\n    path: ./left\n    footprint: none\n' >> "$U/umbrella.manifest.yaml"
 fp setup left >"$T/setup.log"
 check "setup removes untracked harness body and glue" '[ ! -e "$L/.harness/agents/builder.md" ] && [ ! -e "$L/.claude/agents/builder.md" ] && [ ! -e "$L/.claude/commands/sdd-next.md" ]'
 check "setup removes an untracked AGENTS.md that held only the block" '[ ! -e "$L/AGENTS.md" ]'
 check "setup keeps the operator's own board and says so" '[ -f "$L/.harness/state/tasks.json" ] && grep -q "kept 1 file(s) of your own work" "$T/setup.log"'
+check "setup keeps an opencode.json that holds operator settings" 'grep -q mine "$L/opencode.json" && grep -q "kept opencode.json" "$T/setup.log"'
 check "setup keeps a file it does not own" '[ -f "$L/.claude/commands/deploy.md" ]'
 
 O="$U/old"; mkchild "$O"
@@ -227,6 +229,7 @@ mkdir -p "$O/.harness/agents" "$O/.claude/agents" "$O/.claude/commands"
 echo body > "$O/.harness/agents/builder.md"
 echo 'Read `.harness/agents/builder.md`.' > "$O/.claude/agents/builder.md"
 echo 'Our deploy steps.' > "$O/.claude/commands/deploy.md"; echo 'x: 1' > "$O/sdd-tool.yaml"
+echo '{"provider":{"mine":{}},"instructions":[".harness/AGENTS.md"]}' > "$O/opencode.json"
 mkdir -p "$O/.harness/state"; echo '{"mine":1}' > "$O/.harness/state/tasks.json"
 printf '# Old\n\nOur notes.\n\n<!-- harness:begin -->\nx\n<!-- harness:end -->\n' > "$O/AGENTS.md"
 printf 'node_modules/\n.harness/telemetry.jsonl\n' > "$O/.gitignore"
@@ -235,7 +238,7 @@ printf '  old:\n    path: ./old\n    footprint: none\n' >> "$U/umbrella.manifest
 fp setup old >"$T/setup.log"
 check "setup never touches a committed old install, and reports it" '[ -f "$O/.harness/agents/builder.md" ] && grep -q "committed harness file(s) from an old install" "$T/setup.log"'
 fp audit >"$T/audit.log"
-check "audit reports the committed old install (body, shim, board, AGENTS.md block)" 'grep -q "invisible child old: 4 committed harness file(s)" "$T/audit.log"'
+check "audit reports the committed old install (body, shim, board, AGENTS.md block)" 'grep -q "invisible child old: 5 committed harness file(s)" "$T/audit.log"'
 echo dirty >> "$O/AGENTS.md"
 fp detach old >/dev/null 2>&1; rc=$?
 check "detach refuses a dirty tree" '[ "$rc" = 1 ] && [ "$(git -C "$O" branch --show-current)" = main ]'
@@ -245,6 +248,7 @@ check "detach exits 0" '[ "$rc" = 0 ]'
 check "detach works on a new local branch" '[ "$(git -C "$O" branch --show-current)" = remove-local-agent-config ]'
 check "detach removes the committed harness files" '[ -z "$(git -C "$O" ls-files .harness .claude/agents)" ]'
 check "detach keeps the repo's own files that only look similar" '[ "$(git -C "$O" ls-files .claude/commands/deploy.md sdd-tool.yaml | wc -l)" = 2 ]'
+check "detach saves a copy of opencode.json before removing it" 'grep -q mine "$U/.harness/detached/old/opencode.json"'
 check "detach copies the operator's own board to the umbrella first" 'grep -q mine "$U/.harness/detached/old/state/tasks.json"'
 check "detach keeps the project's own AGENTS.md text, minus the block" 'grep -q "Our notes." "$O/AGENTS.md" && ! grep -q "harness:" "$O/AGENTS.md"'
 check "detach drops .gitignore lines that name .harness" '[ "$(cat "$O/.gitignore")" = "node_modules/" ]'
