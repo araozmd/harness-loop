@@ -63,6 +63,29 @@ gate >"$T/o" 2>/dev/null
 grep -q 'green, reused' "$T/o" || fail "a red focused run deleted the full gate's receipt"
 pass "a red focused run returns its code and leaves the full receipt alone"
 
+# E99-F197: after a full green, a focused run lists only what changed since that tree.
+printf 'cat "$HARNESS_CHANGED_FILES" > "%s/changed"; echo "$HARNESS_CHANGED_FROM" > "%s/from"; echo focused >> "%s/log"\n' "$T" "$T" "$T" >"$R/focused.sh"
+_seed="$(git -C "$R" rev-parse HEAD)"
+printf 'one\n' >"$R/early.txt"
+git -C "$R" add -A && git -C "$R" commit -q -m early
+gate --base "$_seed" >/dev/null 2>&1 || fail "full gate failed"
+_green_tree="$(git -C "$R" rev-parse 'HEAD^{tree}')"
+printf 'two\n' >"$R/late.txt"
+gate --focused --base "$_seed" >/dev/null 2>"$T/e" || fail "focused run after a green failed"
+[ "$(cat "$T/changed")" = "late.txt" ] \
+  || fail "a focused run after a full green listed more than the change since it: $(tr '\n' ' ' <"$T/changed")"
+[ "$(cat "$T/from")" = "$_green_tree" ] || fail "HARNESS_CHANGED_FROM is not the last green tree"
+grep -q 'since the last full green' "$T/e" || fail "the narrowed list was not announced"
+gate --focused --fresh --base "$_seed" >/dev/null 2>&1
+grep -qx early.txt "$T/changed" || fail "--fresh did not list against the base again"
+rm -rf "$T/cache/last-green"
+gate --focused --base "$_seed" >/dev/null 2>&1
+grep -qx early.txt "$T/changed" || fail "with no last green, the list was not taken against the base"
+pass "after a full green, a focused run lists only the change since it (E99-F197)"
+rm -f "$R/late.txt"
+printf 'echo focused >> "%s/log"\nexit "${FOCUSED_RC:-0}"\n' "$T" >"$R/focused.sh"
+git -C "$R" add -A && git -C "$R" commit -q -m restore
+
 sed -i.bak '/focused_test_command/d' "$R/.harness/harness.config.yaml"
 _f=$(count full)
 gate --focused --fresh >/dev/null 2>"$T/e" || fail "fallback run failed"
@@ -74,6 +97,7 @@ pass "with no focused_test_command, --focused runs the full gate and says so"
 F="$T/fx"
 mkdir -p "$F/tools" "$F/tests/lib"
 cp "$FOCUSED" "$F/tools/focused-tests.sh"
+cp "${TEST_SELECT_TOOL:-$ROOT/tools/test-select.py}" "$F/tools/test-select.py"
 printf 'echo "RUN:$*"\n' >"$F/tools/run-tests.sh"      # stub: print the suites it was given
 printf 'sh "$ROOT/tools/alpha.py"\n' >"$F/tests/test_a.sh"
 printf 'grep -q x agents/beta.md\n' >"$F/tests/test_b.sh"
@@ -81,7 +105,7 @@ printf 'true\n' >"$F/tests/test_c.sh"
 ft() { printf '%s\n' "$@" >"$T/changed"; HARNESS_CHANGED_FILES="$T/changed" sh "$F/tools/focused-tests.sh" 2>"$T/e"; }
 
 [ "$(ft tools/alpha.py)" = "RUN:tests/test_a.sh" ] || fail "alpha.py did not pick exactly test_a"
-[ "$(ft agents/beta.md tools/alpha.py)" = "RUN:tests/test_b.sh tests/test_a.sh" ] \
+[ "$(ft agents/beta.md tools/alpha.py)" = "RUN:tests/test_a.sh tests/test_b.sh" ] \
   || fail "two changed files did not pick both naming suites: $(ft agents/beta.md tools/alpha.py)"
 [ "$(ft tests/test_c.sh)" = "RUN:tests/test_c.sh" ] || fail "a changed suite did not run itself"
 pass "picks the suites that name a changed file, and changed suites themselves"

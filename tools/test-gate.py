@@ -22,8 +22,15 @@ the runs. This tool does three things, all without weakening the gate:
 The command gets these variables, which a project's test command may use or ignore:
   HARNESS_TEST_JOBS       suggested workers for this run (cpus split across the slots)
   HARNESS_FAST_TMP        a private dir in RAM (/dev/shm), only when memory allows
-  HARNESS_CHANGED_FILES   file listing paths changed against the base branch, one per line
-  HARNESS_TEST_BASE       the base used for that list
+  HARNESS_CHANGED_FILES   file listing the changed paths, one per line
+  HARNESS_TEST_BASE       the base branch
+  HARNESS_CHANGED_FROM    what the list was taken against: the last green tree or the base
+
+Changes since the last full green (E99-F197). A full-gate pass also records its tree as
+this worktree's last green. A later `--focused` run then lists only the paths changed since
+that tree (HARNESS_CHANGED_FROM names it), not everything changed against the base: the
+tests passed on that tree, so only the change since can break them. No recent last green, or
+`--fresh`, lists against the base as before.
 
 Focused runs (E99-F195). `--focused` runs verification.focused_test_command instead: the
 tests closest to the change, for a Builder hand-off and for a Reviewer round that ends in a
@@ -45,6 +52,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shlex
 import signal
 import stat
@@ -381,11 +389,16 @@ def git_paths(*args):
     return [p.decode("utf-8", "surrogateescape") for p in r.stdout.split(b"\0") if p]
 
 
-def changed_names(base):
+def changed_names(base, since=None):
+    """Paths changed against `base` (base...HEAD plus the working tree), or, with `since`
+    (a tree that passed the full gate), only the paths changed since that tree."""
     names = set()
-    if base:
-        names.update(git_paths("diff", "-z", "--name-only", base + "...HEAD"))
-    names.update(git_paths("diff", "-z", "--name-only", "HEAD"))
+    if since:
+        names.update(git_paths("diff", "-z", "--name-only", since))
+    else:
+        if base:
+            names.update(git_paths("diff", "-z", "--name-only", base + "...HEAD"))
+        names.update(git_paths("diff", "-z", "--name-only", "HEAD"))
     names.update(git_paths("ls-files", "-z", "--others", "--exclude-standard"))
     if any("\n" in n for n in names):
         raise ValueError("a changed path contains a newline; the one-per-line list cannot hold it")
@@ -397,6 +410,49 @@ def write_changed(names, where):
     with open(path, "w", encoding="utf-8", errors="surrogateescape") as fh:
         fh.write("".join(n + "\n" for n in names))
     return path
+
+
+# ── last green (E99-F197) ────────────────────────────────────────────────────────────────
+# The full gate passed on tree X in this worktree. A later focused run then only needs the
+# tests that the change X -> now can affect: the rest passed on X and nothing they read has
+# changed. Against the base instead, every round of a PR re-selects for the whole PR (its
+# version bump included), and a focused round becomes a full run under another name.
+
+def last_green_path(ident):
+    key = hashlib.sha256("\0".join((os.path.realpath(PROJECT_ROOT), ident)).encode()).hexdigest()[:32]
+    return os.path.join(cache_dir(), "last-green", key + ".json")
+
+
+def write_last_green(tree, ident):
+    path = last_green_path(ident)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".%d" % os.getpid()
+    with open(tmp, "w") as fh:
+        json.dump({"tree": tree, "root": os.path.realpath(PROJECT_ROOT),
+                   "passed_at": int(time.time())}, fh)
+    os.replace(tmp, path)
+
+
+def read_last_green(ident):
+    """The tree of the last full green here, while recent and still in the object store."""
+    try:
+        with open(last_green_path(ident)) as fh:
+            r = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    tree = r.get("tree") or ""
+    if (r.get("root") != os.path.realpath(PROJECT_ROOT)
+            or time.time() - r.get("passed_at", 0) > RECEIPT_HOURS * 3600
+            or not re.fullmatch(r"[0-9a-f]{40,64}", tree)
+            or git("cat-file", "-t", tree) != "tree"):
+        return None
+    return tree
+
+
+def gate_ident(command, base):
+    """The same tree and command select different tests against a different base (projects
+    that use HARNESS_CHANGED_FILES), so the resolved base commit is part of the identity."""
+    return "%s\0base=%s" % (command, (git("rev-parse", base + "^{commit}") or base) if base else "")
 
 
 # ── receipts ─────────────────────────────────────────────────────────────────────────────
@@ -459,6 +515,7 @@ def publish_receipt(tree, command, seconds, token):
             say("a newer run of this tree started meanwhile; it decides, so no green is recorded")
             return
         write_receipt(tree, command, seconds)
+        write_last_green(tree, command)
 
 
 class identity_lock:
@@ -477,18 +534,22 @@ class identity_lock:
 
 # ── run ──────────────────────────────────────────────────────────────────────────────────
 
-def run_gate(command, fresh, base, focused=False):
+def run_gate(command, fresh, base, focused=False, full_command=None):
     # A focused run decides nothing about the full gate: it reads, writes and deletes no
     # receipt (tree None turns all three off).
     tree = None if focused else clean_tree()
+    since = None
+    if focused and full_command and not fresh:
+        since = read_last_green(gate_ident(full_command, base))
     try:
-        changed = changed_names(base)
+        changed = changed_names(base, since)
     except ValueError as err:
         say("cannot list the changed files: %s. Exit 2." % err)
         return 2
-    # The same tree and command select different tests against a different base (projects
-    # that use HARNESS_CHANGED_FILES), so the resolved base commit is part of the identity.
-    ident = "%s\0base=%s" % (command, (git("rev-parse", base + "^{commit}") or base) if base else "")
+    if since:
+        say("focused on the %d file(s) changed since the last full green here (tree %s); "
+            "--fresh selects against the base instead" % (len(changed), since[:12]))
+    ident = gate_ident(command, base)
     if tree and not fresh:
         r = read_receipt(tree, ident)
         if r:
@@ -518,6 +579,7 @@ def run_gate(command, fresh, base, focused=False):
     env = dict(os.environ)
     env.update({"HARNESS_TEST_JOBS": str(jobs), "HARNESS_TEST_SLOT": str(number),
                 "HARNESS_TEST_BASE": base or "",
+                "HARNESS_CHANGED_FROM": since or base or "",
                 "HARNESS_CHANGED_FILES": write_changed(changed, work)})
     fast = fast_tmp()
     if fast:
@@ -616,14 +678,15 @@ def main(argv):
             if not command:
                 say("no verification.focused_test_command; running the full gate instead")
                 focused = False
-        command = command or verification_value("test_command")
+        full_command = verification_value("test_command")
+        command = command or full_command
     except ValueError as err:
         say("cannot read %s; fix harness.config.yaml" % err)
         return 2
     if not command:
         say("verification.test_command is empty in harness.config.yaml; nothing to run")
         return 2
-    return run_gate(command, fresh, base_ref(base), focused)
+    return run_gate(command, fresh, base_ref(base), focused, full_command)
 
 
 if __name__ == "__main__":
