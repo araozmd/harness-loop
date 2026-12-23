@@ -83,8 +83,19 @@ gate --focused --base "$_seed" >/dev/null 2>&1
 grep -qx early.txt "$T/changed" || fail "with no last green, the list was not taken against the base"
 pass "after a full green, a focused run lists only the change since it (E99-F197)"
 rm -f "$R/late.txt"
-printf 'echo focused >> "%s/log"\nexit "${FOCUSED_RC:-0}"\n' "$T" >"$R/focused.sh"
+printf 'cat "$HARNESS_CHANGED_FILES" > "%s/changed" 2>/dev/null; echo focused >> "%s/log"\nexit "${FOCUSED_RC:-0}"\n' "$T" "$T" >"$R/focused.sh"
 git -C "$R" add -A && git -C "$R" commit -q -m restore
+
+# A full run that fails on the same tree disproves its last green (Codex #372 round 2).
+gate --base "$_seed" >/dev/null 2>&1 || fail "full gate failed"
+_rc=0; FULL_RC=1 gate --fresh --base "$_seed" >/dev/null 2>&1 || _rc=$?
+[ "$_rc" = 1 ] || fail "the failing full retry did not fail"
+printf 'three\n' >"$R/late2.txt"
+gate --focused --base "$_seed" >/dev/null 2>"$T/e" || fail "focused run after a failed retry failed"
+! grep -q 'since the last full green' "$T/e" || fail "a focused run narrowed to a green that a later full run refuted"
+grep -qx early.txt "$T/changed" || fail "after a refuted green, the list was not taken against the base"
+rm -f "$R/late2.txt"
+pass "a failed full retry on the same tree refutes its last green"
 
 sed -i.bak '/focused_test_command/d' "$R/.harness/harness.config.yaml"
 _f=$(count full)

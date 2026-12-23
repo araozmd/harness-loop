@@ -436,7 +436,8 @@ def write_last_green(tree, ident):
 
 
 def read_last_green(ident):
-    """The tree of the last full green here, while recent and still in the object store."""
+    """The tree of the last full green here, while recent, still in the object store and
+    still backed by its receipt."""
     try:
         with open(last_green_path(ident)) as fh:
             r = json.load(fh)
@@ -447,6 +448,11 @@ def read_last_green(ident):
             or time.time() - r.get("passed_at", 0) > RECEIPT_HOURS * 3600
             or not re.fullmatch(r"[0-9a-f]{40,64}", tree)
             or git("cat-file", "-t", tree) != "tree"):
+        return None
+    # The green stands only while its receipt does: a later full run of the same tree
+    # deletes the receipt when it starts (claim_identity), so a retry that fails, or is
+    # still running, disproves this baseline instead of letting focused runs skip everything.
+    if read_receipt(tree, ident) is None:
         return None
     return tree
 
