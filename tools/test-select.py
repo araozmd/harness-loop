@@ -27,7 +27,7 @@ Usage:
       FILEs default to the lines of $HARNESS_CHANGED_FILES; REF (what the diff terms are
       read against) to $HARNESS_CHANGED_FROM, else $HARNESS_TEST_BASE, else origin/main. Prints ALL when every suite is needed.
   --root DIR  select for the checkout at DIR (default: the one this copy lives in)
-  test-select.py --replay N [--explain]               replay the last N merged PRs
+  test-select.py --replay N [--base REF] [--explain]  replay the last N PRs merged into REF
       For each, select from its non-test changes and report how many suites were picked
       and whether the suites the PR itself edited were among them (recall proxy).
 
@@ -181,8 +181,8 @@ def select(files, base, corpus, head=None, explain=None):
     return sorted(picked)
 
 
-def merged_prs(n):
-    log = git("log", "--first-parent", "--merges", "--format=%H %s", "-n", str(n * 3), "origin/main") or ""
+def merged_prs(n, ref):
+    log = git("log", "--first-parent", "--merges", "--format=%H %s", "-n", str(n * 3), ref) or ""
     out = []
     for line in log.splitlines():
         sha, _, subj = line.partition(" ")
@@ -193,9 +193,15 @@ def merged_prs(n):
     return out
 
 
-def replay(n, explain):
+def replay(n, explain, ref):
     rows = []
-    for sha, subj in merged_prs(n):
+    prs = merged_prs(n, ref)
+    if not prs:
+        # A shallow clone, or no origin/main: nothing to replay is a fact, not a failure.
+        print("no merged pull requests in the first-parent history of %s; nothing to replay"
+              % ref)
+        return 0
+    for sha, subj in prs:
         base, head = sha + "^1", sha + "^2"
         changed = (git("diff", "--name-only", base, head) or "").split()
         tests_edited = sorted(p.split("/")[-1] for p in changed
@@ -269,7 +275,7 @@ def main(argv):
         else:
             files.append(a)
     if n:
-        return replay(n, explain)
+        return replay(n, explain, base)
     if not files:
         lst = os.environ.get("HARNESS_CHANGED_FILES")
         if not lst or not os.path.isfile(lst):

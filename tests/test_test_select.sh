@@ -95,9 +95,16 @@ check "terms come from HARNESS_CHANGED_FROM" 'printf "%s\n" "$out" | grep -qx te
 out="$(HARNESS_CHANGED_FILES="$T/list" HARNESS_CHANGED_FROM=HEAD python3 "$F/tools/test-select.py" 2>/dev/null)"
 check "no diff against HARNESS_CHANGED_FROM means no telling term" '[ "$(printf "%s\n" "$out" | grep -c .)" = 15 ]'
 
-# replay runs on this repository's own history
-python3 "$SEL" --replay 3 >"$T/replay" 2>&1; rc=$?
+# replay runs on the fixture's own merge history, never on this checkout's remote refs
+git -C "$F" checkout -q -b pr-one
+sed -i 's/--flag-two) echo zwei/--flag-two) echo drei/' "$F/harness-install.sh"
+git -C "$F" commit -q -am "pr one"
+git -C "$F" checkout -q -
+git -C "$F" merge -q --no-ff -m "Merge pull request #1 from someone/pr-one" pr-one
+python3 "$F/tools/test-select.py" --replay 3 --base HEAD >"$T/replay" 2>&1; rc=$?
 check "--replay reports on merged PRs" '[ "$rc" = 0 ] && grep -q "later rounds (since the last full green)" "$T/replay"'
+python3 "$F/tools/test-select.py" --replay 3 --base HEAD~1 >"$T/replay" 2>&1; rc=$?
+check "--replay with no merged PRs says so and exits 0" '[ "$rc" = 0 ] && grep -q "nothing to replay" "$T/replay"'
 
 echo "# $n checks, $fails failed"
 [ "$fails" = 0 ]
