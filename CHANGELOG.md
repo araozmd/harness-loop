@@ -4,6 +4,15 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
+## [0.122.0] — 2026-12-23
+
+### Changed — the Codex watcher asks again once (E99-F200)
+- **One re-post.** Codex sometimes drops an `@codex review` without a trace. After
+  `HARNESS_RETRIGGER_AFTER` (default 600, 0 = off) seconds with no Codex activity for the
+  round, or at the `HARNESS_FIRST_RESPONSE` window when that probe is on, `wait-for-codex.sh`
+  posts one fresh `@codex review`, records its id in `retrigger-id.txt`, and keeps polling.
+  Never twice, never under `HARNESS_DRY_RUN=1`. A 👍 on either comment reads as clean.
+- Exit 5 now means silent before and after the re-post.
 ## [0.121.0] — 2026-12-23
 
 ### Fixed — test runs leave nothing in /tmp (E99-F199)

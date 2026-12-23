@@ -43,8 +43,15 @@ because it reads exactly `true`. Anything else — an absent block, an absent ke
 or malformed value — means off, and the installer stamps no `/sdd-pr-loop` glue.
 
 Execution knobs are **env-only** (never config): `HARNESS_POLL_INTERVAL` (60),
-`HARNESS_POLL_CEILING` (900), `HARNESS_FIRST_RESPONSE` (180), `HARNESS_MERGE_VERIFY_CEILING`
-(180), `HARNESS_MERGE_VERIFY_INTERVAL` (10), `HARNESS_QUEUE_RECONCILE_CEILING` (300), `HARNESS_DRY_RUN`.
+`HARNESS_POLL_CEILING` (900), `HARNESS_FIRST_RESPONSE` (180), `HARNESS_RETRIGGER_AFTER` (600),
+`HARNESS_MERGE_VERIFY_CEILING` (180), `HARNESS_MERGE_VERIFY_INTERVAL` (10),
+`HARNESS_QUEUE_RECONCILE_CEILING` (300), `HARNESS_DRY_RUN`.
+
+**The watcher re-posts `@codex review` once** (E99-F200). Codex sometimes drops a request
+without a trace (no 👀, no review). After `HARNESS_RETRIGGER_AFTER` seconds of silence for
+the round, or at the `HARNESS_FIRST_RESPONSE` window when that probe is on, the watcher posts
+one fresh `@codex review` (its id goes to `retrigger-id.txt`) and keeps polling. It never
+posts twice, and never under `HARNESS_DRY_RUN=1`. Do not post another one by hand.
 
 Round cache: `.pr-loop/<pr>/round-<n>/` — gitignored and best-effort; if it is
 missing or corrupt, reconstruct it from the `gh` API.
@@ -322,7 +329,7 @@ When the watcher exits, the harness re-invokes you. **Record its exit code as th
 | `3` | **Clean review, 0 findings** (head banner as a review **or** an issue comment, or a 👍 reaction) | Skip classification; treat the round as zero blocking |
 | `2` | **Timeout** — ceiling hit, no resolution | Abort the round with `needs-human`. Never treat a timeout as "clean". |
 | `4` | Usage / precondition error (incl. an unresolvable trigger timestamp) | Fix the args and relaunch; do not disable the freshness filter |
-| `5` | No Codex activity inside `HARNESS_FIRST_RESPONSE` (default 180s), seen on a poll that read every source | Report the diagnostic: the Codex GitHub App is most likely not installed. Do NOT wait out the ceiling. A poll whose `gh` fetch failed never counts as "no activity" — it defers this exit. |
+| `5` | No Codex activity inside `HARNESS_FIRST_RESPONSE` (default 180s), and again after the watcher's one re-post when `HARNESS_RETRIGGER_AFTER` is on, seen on a poll that read every source | Report the diagnostic: the Codex GitHub App is most likely not installed. Do NOT wait out the ceiling. A poll whose `gh` fetch failed never counts as "no activity" — it defers this exit. |
 | `12` | A Codex-bot issue comment posted at or after this round's trigger says **"Unknown error"** (and carries no `Reviewed commit` text), and no findings or clean verdict had landed | A provider error, **not** a clean verdict: never merge on it. Abort the round with `needs-human` (a human can re-trigger `@codex review`). Do NOT wait out the ceiling. |
 
 The exit codes encode the freshness conditions the watcher checks: (1) Codex-bot inline

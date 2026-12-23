@@ -769,7 +769,13 @@ case "$sub" in
     [ "$mode" = "no-repo" ] && exit 1
     echo "acme widgets"; exit 0 ;;
   pr)
-    [ $# -gt 0 ] && shift          # the action (view/comment/...)
+    _act="${1:-}"; [ $# -gt 0 ] && shift          # the action (view/comment/...)
+    # `pr comment` (the watcher's one re-post, E99-F200): log it and print the URL gh prints.
+    if [ "$_act" = comment ]; then
+      echo posted >>"$STUB_DIR/posts.log"
+      [ "$mode" = "repost-fail" ] && exit 1
+      echo "https://github.com/acme/widgets/pull/7#issuecomment-4242"; exit 0
+    fi
     _json=""
     while [ $# -gt 0 ]; do
       case "$1" in --json) _json="${2:-}"; shift 2 ;; *) shift ;; esac
@@ -798,7 +804,10 @@ case "$sub" in
       */issues/comments/*/reactions)
         # `reactions-fail` = the reactions endpoint alone fails (a transient gh error).
         [ "$mode" = "reactions-fail" ] && exit 1
-        cat "$STUB_DIR/reactions.json" ;;
+        case "$_ep" in
+          */comments/4242/*) cat "$STUB_DIR/reactions-repost.json" 2>/dev/null || echo '[]' ;;
+          *) cat "$STUB_DIR/reactions.json" ;;
+        esac ;;
       */pulls/*/comments)
         # `comments-fetch-fail` = the pull-review-comments endpoint alone fails, while
         # everything else (including a clean banner in `gh pr view`) still answers.
@@ -853,6 +862,8 @@ mk_stub_payload() {
         > "$_d/issue-comments.page.json"
       printf '{"headRefOid":"%s","reviews":[{"author":{"login":"chatgpt-codex-connector"},"body":"Round 1 review","submittedAt":"2025-12-01T00:00:00Z"}],"comments":[],"statusCheckRollup":[]}\n' \
         "$_head" > "$_d/pr.json" ;;
+    retrigger-clean)
+      printf '[{"content":"+1","user":{"login":"chatgpt-codex-connector[bot]"}}]\n' > "$_d/reactions-repost.json" ;;
     stale-round-reacted)
       printf '[[{"id":21,"user":{"login":"chatgpt-codex-connector[bot]"},"created_at":"2025-12-01T00:00:00Z","body":"Round 1: found 2 issues"}]]\n' \
         > "$_d/issue-comments.page.json"
@@ -862,6 +873,8 @@ mk_stub_payload() {
       # current trigger comment id, so this is round-scoped without a timestamp.
       printf '[{"content":"eyes","user":{"login":"chatgpt-codex-connector[bot]"}}]\n' \
         > "$_d/reactions.json" ;;
+    human-reacted)
+      printf '[{"content":"eyes","user":{"login":"some-human"}}]\n' > "$_d/reactions.json" ;;
     fresh-comment)
       printf '[[{"id":21,"user":{"login":"chatgpt-codex-connector[bot]"},"created_at":"2025-12-01T00:00:00Z","body":"Round 1: found 2 issues"},{"id":22,"user":{"login":"chatgpt-codex-connector[bot]"},"created_at":"2026-02-01T00:00:00Z","body":"Working on it"}]]\n' \
         > "$_d/issue-comments.page.json" ;;
@@ -1098,6 +1111,50 @@ test_first_response_probe_is_round_scoped() {         # R57
   grep -qF 'issues/comments/$TRIGGER_COMMENT_ID/reactions' "$W" \
     || fail "R57: reactions are no longer fetched per-round from the trigger comment id"
   pass "R57 the first-response probe is scoped to the current round (stale activity cannot disarm it)"
+}
+
+test_codex_retrigger_once() {                         # E99-F200
+  # Codex sometimes drops an `@codex review` (no 👀, no review). The watcher re-posts it
+  # ONCE after a silent window, and only then gives up.
+  if ! have_jq; then skip "test_codex_retrigger_once (jq not installed)"; return 0; fi
+  # (a) probe armed: the probe window re-posts once; a second silent window exits 5
+  _rc="$(run_wait wrt1 pending ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=60 HARNESS_FIRST_RESPONSE=1)"
+  [ "$_rc" = 5 ] || fail "F200: silent twice must still exit 5 (got $_rc)"
+  [ "$(wc -l <"$T/wrt1/stub/posts.log" 2>/dev/null || echo 0)" -eq 1 ] \
+    || fail "F200: the watcher did not re-post exactly once"
+  [ "$(cat "$T/wrt1/round/retrigger-id.txt" 2>/dev/null)" = 4242 ] \
+    || fail "F200: the re-post's comment id was not recorded"
+  grep -qF 're-posted @codex review once' "$T/.wrt1.err" || fail "F200: the re-post was not reported"
+  # (b) probe off: HARNESS_RETRIGGER_AFTER alone re-posts once, then the ceiling governs
+  _rc="$(run_wait wrt2 pending ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=4 \
+         HARNESS_FIRST_RESPONSE=0 HARNESS_RETRIGGER_AFTER=1)"
+  [ "$_rc" = 2 ] || fail "F200: probe off must end at the ceiling (got $_rc)"
+  [ "$(wc -l <"$T/wrt2/stub/posts.log" 2>/dev/null || echo 0)" -eq 1 ] \
+    || fail "F200: HARNESS_RETRIGGER_AFTER did not re-post exactly once"
+  # (c) a 👍 on the RE-POST is a clean review
+  _rc="$(run_wait wrt3 retrigger-clean ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=10 \
+         HARNESS_FIRST_RESPONSE=0 HARNESS_RETRIGGER_AFTER=1)"
+  [ "$_rc" = 3 ] || fail "F200: a 👍 on the re-post must read as clean (got $_rc)"
+  # (d) off switch, dry run, failed post: no second request, and exit 5 as before
+  _rc="$(run_wait wrt4 pending ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=60 \
+         HARNESS_FIRST_RESPONSE=1 HARNESS_RETRIGGER_AFTER=0)"
+  [ "$_rc" = 5 ] && [ ! -e "$T/wrt4/stub/posts.log" ] || fail "F200: HARNESS_RETRIGGER_AFTER=0 still re-posted (rc $_rc)"
+  _rc="$(run_wait wrt5 pending ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=60 \
+         HARNESS_FIRST_RESPONSE=1 HARNESS_DRY_RUN=1)"
+  [ "$_rc" = 5 ] && [ ! -e "$T/wrt5/stub/posts.log" ] || fail "F200: a dry run posted a comment (rc $_rc)"
+  _rc="$(run_wait wrt6 pending repost-fail HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=60 HARNESS_FIRST_RESPONSE=1)"
+  [ "$_rc" = 5 ] || fail "F200: a failed re-post must fall through to exit 5 (got $_rc)"
+  [ "$(wc -l <"$T/wrt6/stub/posts.log")" -eq 1 ] || fail "F200: a failed re-post was retried"
+  # (e) Codex awake (a 👀 on the trigger): no re-post
+  _rc="$(run_wait wrt7 stale-round-reacted ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=3 \
+         HARNESS_FIRST_RESPONSE=0 HARNESS_RETRIGGER_AFTER=1)"
+  [ ! -e "$T/wrt7/stub/posts.log" ] || fail "F200: the watcher re-posted although Codex had reacted"
+  # (f) a HUMAN reaction is not Codex activity: the re-post must still fire (once)
+  _rc="$(run_wait wrt8 human-reacted ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=4 \
+         HARNESS_FIRST_RESPONSE=0 HARNESS_RETRIGGER_AFTER=1)"
+  [ "$(wc -l <"$T/wrt8/stub/posts.log" 2>/dev/null || echo 0)" -eq 1 ] \
+    || fail "F200: a human reaction suppressed the re-post (rc $_rc)"
+  pass "F200 a silent Codex gets one re-post of @codex review, never two, never in a dry run"
 }
 
 test_failed_fetch_is_unknown_not_absence() {          # #356
@@ -2208,6 +2265,7 @@ test_timeout_exits_2_not_clean
 test_first_response_window_fails_fast
 test_first_response_probe_disabled
 test_first_response_probe_is_round_scoped
+test_codex_retrigger_once
 test_failed_fetch_is_unknown_not_absence
 test_codex_unknown_error_is_surfaced
 test_exit_12_documented_everywhere
