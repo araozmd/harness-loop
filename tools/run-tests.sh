@@ -103,6 +103,13 @@ fi
 # the marker to every suite it starts. A suite that wants to test the lock unsets it.
 # A signal (HUP/INT/TERM) releases the lock and exits non-zero; it never resumes the run.
 lockfile="${TMPDIR:-/tmp}"; lockfile="${lockfile%/}/harness-run-tests.lock"
+# Under tools/test-gate.py the gate already caps runs per machine with its slots, and it
+# names ours in HARNESS_TEST_SLOT: the lock is then per slot, or slots 2..N could never run
+# (E99-F198). Without the gate it stays one run per machine.
+case "${HARNESS_TEST_SLOT:-}" in
+  ''|*[!0-9]*) : ;;
+  *) lockfile="$lockfile.slot$HARNESS_TEST_SLOT" ;;
+esac
 release_run_lock() {
   [ -n "$lockfile" ] || return 0
   [ "$(cat "$lockfile" 2>/dev/null)" = "$$" ] && rm -f "$lockfile"

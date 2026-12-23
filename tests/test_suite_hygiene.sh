@@ -75,6 +75,18 @@ env -u HARNESS_RUN_TESTS_NESTED TMPDIR="$T/tmp" sh "$RUNNER" --jobs 1 "$T/no-suc
 [ ! -e "$_lock" ] || fail "R3: the runner left its own lock behind after exiting ($_rc)"
 pass "R3 live holder ⇒ exit 5 naming the pid, no wait; stale lock reclaimed and released [machine_lock]"
 
+# E99-F198: under test-gate (HARNESS_TEST_SLOT set) the lock is per slot, so another slot runs
+printf '%s\n' "$$" >"$_lock"
+_rc=0
+env -u HARNESS_RUN_TESTS_NESTED TMPDIR="$T/tmp" HARNESS_TEST_SLOT=2 sh "$RUNNER" --jobs 1 "$T/no-such-suite.sh" >/dev/null 2>"$T/e3c.txt" || _rc=$?
+[ "$_rc" -ne 5 ] || { cat "$T/e3c.txt" >&2; fail "R3: a run in gate slot 2 was refused by the machine-wide lock"; }
+printf '%s\n' "$$" >"$_lock.slot2"
+_rc=0
+env -u HARNESS_RUN_TESTS_NESTED TMPDIR="$T/tmp" HARNESS_TEST_SLOT=2 sh "$RUNNER" --jobs 1 "$T/no-such-suite.sh" >/dev/null 2>"$T/e3d.txt" || _rc=$?
+[ "$_rc" -eq 5 ] || fail "R3: a second run in the same gate slot was not refused (got $_rc)"
+rm -f "$_lock" "$_lock.slot2"
+pass "R3 under test-gate the lock is per slot: another slot runs, the same slot refuses [slot_lock]"
+
 # ── R4: a signal exits (into the EXIT cleanup) — cleanup is never bound to a signal alone ──
 grep -qE "^[[:space:]]*trap 'exit 1' HUP INT TERM" "$RUNNER" || fail "R4: run-tests.sh has no trap 'exit 1' HUP INT TERM"
 ! grep -qE "^[[:space:]]*trap '[^']*release_run_lock[^']*' [A-Z ]*(HUP|INT|TERM)" "$RUNNER" \

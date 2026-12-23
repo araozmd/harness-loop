@@ -14,6 +14,9 @@ All notable changes to the harness body are recorded here. Versions follow
 - **`plan-cite-check.py`, `readiness-check.py`** flush stdout inside their error handler, so
   a closed pipe under Python 3.14 exits 2 with the error line, not 120 at shutdown.
 - **`tests/test_codex_native.sh`** accepts the doc-critic shim E99-F186 regenerates.
+- **`run-tests.sh` under `test-gate.py`** takes a lock per gate slot (`HARNESS_TEST_SLOT`),
+  not one per machine. The gate already caps runs per machine; with the machine-wide lock,
+  slots 2..N refused every run.
 - This repository runs no tests in CI: the local full gate is the only full run, and with
   these ten fixed it can go green and record a receipt.
 
