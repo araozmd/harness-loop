@@ -1780,7 +1780,14 @@
         {
           "id": "E99-F199",
           "title": "Each test suite gets a private TMPDIR that the runner removes",
-          "status": "in-review",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "6d682294bd285ea773d856341b8caf8ee844708e",
+            "ref": "6d682294bd285ea773d856341b8caf8ee844708e",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
