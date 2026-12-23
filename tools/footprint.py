@@ -325,6 +325,21 @@ def commit_findings(repo, sha):
     patch = git(repo, "diff-tree", "-r", "-M", "-U0", "-p", "--no-color", "--no-commit-id",
                 "--root", sha).stdout
     out += ["%s: %s" % (sha[:9], f) for f in findings_for_changes(ns, patch)]
+    parents = git(repo, "rev-list", "--parents", "-n", "1", sha).stdout.split()[1:]
+    if len(parents) > 1:
+        # A merge shows nothing above: diff-tree prints no changes for one unless asked.
+        # --cc lists what the merge itself introduced (conflict resolutions, evil merges).
+        n = len(parents)
+        ns = git(repo, "diff-tree", "-r", "--cc", "--no-commit-id", "--name-status", sha).stdout
+        raw = git(repo, "diff-tree", "-r", "--cc", "-U0", "--no-color", "--no-commit-id",
+                  sha).stdout
+        patch = []
+        for line in raw.splitlines():
+            if line.startswith(("+++ ", "--- ")):
+                patch.append(line)
+            elif len(line) > n and "+" in line[:n] and "-" not in line[:n]:
+                patch.append("+" + line[n:])  # a line the merge adds, in plain-diff form
+        out += ["%s: %s" % (sha[:9], f) for f in findings_for_changes(ns, "\n".join(patch))]
     return out
 
 
@@ -619,6 +634,24 @@ def origin_slug(child):
     return m.group(1).lower() if m else None
 
 
+GH_GLOBAL_WITH_VALUE = ("-R", "--repo", "--hostname")
+
+
+def gh_words(w):
+    """A gh command with the flags placed before its subcommand removed: `gh -R o/r pr
+    create ...` -> `gh pr create ...`. gh accepts -R/--repo ahead of the subcommand."""
+    if w[:1] != ["gh"]:
+        return w
+    i = 1
+    while i < len(w) and w[i].startswith("-"):
+        flag = w[i].partition("=")[0]
+        i += 2 if flag in GH_GLOBAL_WITH_VALUE and "=" not in w[i] and flag == w[i] else 1
+    return ["gh"] + w[i:]
+
+
+LABEL_FLAGS = ("--label", "-l", "--add-label", "--remove-label")
+
+
 def gh_text_values(w, cwd, raw):
     """Text values in a gh pr|issue|api call: titles, bodies, body files, api fields."""
     vals = []
@@ -687,12 +720,15 @@ def claude_hook(harness_dir, stdin_text):
                 after = w[w.index("commit") + 1:]
                 if any(re.match(r"^-[A-Za-z]*n[A-Za-z]*$", t) for t in after if not t.startswith("--")):
                     problems.append("%s: git commit -n skips the footprint guard" % hit)
-        if w[:1] == ["gh"] and len(w) > 2 and (w[1] == "api" or w[1] in ("pr", "issue") and
-                                               w[2] in ("create", "edit", "comment", "review",
+        g = gh_words(w)
+        if g[:1] == ["gh"] and len(g) > 2 and (g[1] == "api" or g[1] in ("pr", "issue") and
+                                               g[2] in ("create", "edit", "comment", "review",
                                                         "close", "merge")):
-            for text in gh_text_values(w, cwd, command):
+            for text in gh_text_values(g, cwd, command):
                 problems += ["%s: %s" % (hit, f) for f in message_findings(text, "gh text")]
-        if w[:1] == ["gh"] and len(w) > 2 and w[1] == "label":
+            if g[1] in ("pr", "issue") and any(t.partition("=")[0] in LABEL_FLAGS for t in g[3:]):
+                problems.append("%s: labels on a PR or issue show the tooling" % hit)
+        if g[:1] == ["gh"] and len(g) > 2 and g[1] == "label":
             problems.append("%s: creating or editing labels shows the tooling" % hit)
     if problems:
         print("footprint guard blocked this command (the repo is marked footprint: none in "

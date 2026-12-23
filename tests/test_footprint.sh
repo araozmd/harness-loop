@@ -117,6 +117,17 @@ push HEAD:refs/heads/add-a; rc=$?
 check "pre-push refuses history that added a harness file, even if removed later" '[ "$rc" != 0 ]'
 git -C "$A" reset -q --hard HEAD~2
 
+# a merge that adds a harness file during the merge itself (diff-tree shows merges as empty)
+_base="$(git -C "$A" rev-parse HEAD)"; _br="$(git -C "$A" symbolic-ref --short HEAD)"
+git -C "$A" checkout -q -b side; echo s > "$A/side.txt"; git -C "$A" add side.txt; cm -m "Side"
+git -C "$A" checkout -q "$_br"; echo m > "$A/main.txt"; git -C "$A" add main.txt; cm -m "Main"
+git -C "$A" merge -q --no-ff --no-commit side >/dev/null 2>&1
+mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
+cm -n -m "Merge side"
+push HEAD:refs/heads/add-a; rc=$?
+check "pre-push refuses a merge that itself adds a harness file" '[ "$rc" != 0 ]'
+git -C "$A" reset -q --hard "$_base"; git -C "$A" branch -q -D side
+
 echo 'k: v' > "$A/sdd-tool.yaml"; git -C "$A" add sdd-tool.yaml
 cm -m "Add tool config"; rc=$?
 check "commit-msg passes a repo file that is merely named sdd-*" '[ "$rc" = 0 ]'
@@ -189,6 +200,14 @@ check "claude-hook ignores an installed child" '[ "$rc" = 0 ]'
 git -C "$A" remote set-url origin https://github.com/acme/api.git
 hook "$(ev "$T" 'gh pr create -R acme/api --title "E03-F01 a" --body x')"; rc=$?
 check "claude-hook maps gh -R to a none child by its origin" '[ "$rc" = 2 ]'
+hook "$(ev "$T" 'gh -R acme/api pr create --title "E03-F01 a" --body plain')"; rc=$?
+check "claude-hook checks gh text when -R comes before the subcommand" '[ "$rc" = 2 ]'
+hook "$(ev "$A" 'gh pr create --title plain --body plain --label needs-human')"; rc=$?
+check "claude-hook blocks labels on gh pr create" '[ "$rc" = 2 ]'
+hook "$(ev "$A" 'gh issue edit 3 --add-label=needs-human')"; rc=$?
+check "claude-hook blocks --add-label on gh issue edit" '[ "$rc" = 2 ]'
+hook "$(ev "$A" 'gh pr create --title "Add a" --body "Adds a."')"; rc=$?
+check "claude-hook passes a plain gh pr create" '[ "$rc" = 0 ]'
 git -C "$A" remote set-url origin "$T/remote.git"
 git -C "$A" worktree add -q "$T/api-wt" -b feature-x
 hook "$(ev "$T/api-wt" 'git push --no-verify')"; rc=$?
