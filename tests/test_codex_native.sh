@@ -246,6 +246,9 @@ with tempfile.TemporaryDirectory(prefix='harness-native-') as temp:
     _regenerated={'sdd-pr-loop.md','sdd-plan.md','sdd-drill.md','builder-heavy.md','sdd-next.md','sdd-fix.md'}
     # E39-F05 regenerates .claude/agents/architect.md: the shim cites .harness/docs/agents/SPEC-FORMAT.md.
     _regenerated|={'architect.md'}
+    # E99-F186 regenerates .claude/agents/doc-critic.md: the shim now states the two files the
+    # critic may write (its note and one feedback-ledger entry), pinned by that feature's tests.
+    _regenerated|={'doc-critic.md'}
     for variant in ('all-five-on','all-five-models-on'):
         old=fresh('golden-'+variant)
         subprocess.run(['sh',str(src/'tests/fixtures/frontend-v0.78.1/materialize.sh'),variant,str(old)],check=True)
@@ -493,10 +496,20 @@ with tempfile.TemporaryDirectory(prefix='harness-native-') as temp:
                 txt=out.read_text(errors='replace')
                 if rc!=0: raise RuntimeError('opencode api GET %s exited %d'%(path,rc))
                 return json.loads(txt)['data']
-            agents=ocwarm(lambda rem:fetch('/api/agent',rem),time.monotonic()+warm_timeout,time.sleep,time.monotonic)
+            want=roles|{'pr-fixer'}
+            # Warm means the PROJECT agents are listed, not just any agent: under load opencode
+            # answers with its built-ins before it has read the layout (E99-F198). Poll for the
+            # full set; at the deadline, the last list is what the assertion below reports on.
+            last=[[]]
+            def fetch_agents(rem):
+                got=fetch('/api/agent',rem); last[0]=got or []
+                return got if want<={a['id'] for a in (got or [])} else None
+            try: agents=ocwarm(fetch_agents,time.monotonic()+warm_timeout,time.sleep,time.monotonic)
+            except AssertionError:
+                if not last[0]: raise
+                agents=last[0]
             commands=fetch('/api/command',api_timeout)
             ids={a['id'] for a in agents}
-            want=roles|{'pr-fixer'}
             assert want<=ids,'missing agents %s'%sorted(want-ids)
             byid={a['id']:a for a in agents}
             for r in sorted(roles):

@@ -54,22 +54,11 @@ ROSTERED_COMMANDS='claude codex opencode gemini agy pi'
 # hard-coded /usr/bin:/bin) keeps the suite portable across machines and CI images; the
 # subtraction is what makes presence a property of the FIXTURE rather than of the box.
 base_path_without_rostered_clis() {
-  _bp_out=""
-  _bp_oifs="$IFS"
-  IFS=:
-  set -- $PATH
-  IFS="$_bp_oifs"
-  for _bp_d in "$@"; do
-    [ -n "$_bp_d" ] || continue
-    _bp_skip=0
-    for _bp_c in $ROSTERED_COMMANDS; do
-      if [ -x "$_bp_d/$_bp_c" ]; then _bp_skip=1; fi
-    done
-    [ "$_bp_skip" = 0 ] || continue
-    if [ -z "$_bp_out" ]; then _bp_out="$_bp_d"; else _bp_out="$_bp_out:$_bp_d"; fi
-  done
-  printf '%s\n' "$_bp_out"
+  # A directory holding a rostered CLI is SHADOWED (everything else in it still resolves),
+  # not dropped: on a machine with pi in /usr/bin, dropping it took awk along (E99-F198).
+  path_without "$T" $ROSTERED_COMMANDS
 }
+. "$SRC/tests/lib/path_without.sh"
 
 BASE_PATH="$(base_path_without_rostered_clis)"
 

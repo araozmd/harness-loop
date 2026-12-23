@@ -19,6 +19,23 @@ All notable changes to the harness body are recorded here. Versions follow
 - Replayed on the last 30 merged PRs: first round 70% → 56% of suites, later rounds 28%,
   and every suite those PRs edited was still picked.
 
+## [0.119.0] — 2026-12-23
+
+### Fixed — a full test gate that can go green (E99-F198)
+- **`tests/lib/path_without.sh`.** Suites that need a command absent (`pi`, a rostered CLI,
+  `gh`) shadow the directory that holds it instead of dropping it. With `pi` or `gh` in
+  `/usr/bin`, dropping it took `awk` and `sed` along and five suites failed their own setup;
+  two more assumed `/usr/bin:/bin` has no `gh`.
+- **`plan-cite-check.py`, `readiness-check.py`** flush stdout inside their error handler, so
+  a closed pipe under Python 3.14 exits 2 with the error line, not 120 at shutdown.
+- **`tests/test_codex_native.sh`** accepts the doc-critic shim E99-F186 regenerates.
+- **`run-tests.sh` under `test-gate.py`** takes a lock per gate slot (`HARNESS_TEST_SLOT`),
+  not one per machine. The gate already caps runs per machine; with the machine-wide lock,
+  slots 2..N refused every run.
+- **`tests/test_codex_native.sh`** live opencode probe waits for the project's agents, not
+  the first non-empty list: under load opencode lists its built-ins first.
+- This repository runs no tests in CI: the local full gate is the only full run, and with
+  these ten fixed it can go green and record a receipt.
 ## [0.118.0] — 2026-12-22
 
 ### Added — invisible umbrella children (E99-F196)

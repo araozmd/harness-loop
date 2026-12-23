@@ -103,6 +103,13 @@ fi
 # the marker to every suite it starts. A suite that wants to test the lock unsets it.
 # A signal (HUP/INT/TERM) releases the lock and exits non-zero; it never resumes the run.
 lockfile="${TMPDIR:-/tmp}"; lockfile="${lockfile%/}/harness-run-tests.lock"
+# Under tools/test-gate.py the gate already caps runs per machine with its slots, and it
+# names ours in HARNESS_TEST_SLOT: the lock is then per slot, or slots 2..N could never run
+# (E99-F198). Without the gate it stays one run per machine.
+case "${HARNESS_TEST_SLOT:-}" in
+  ''|*[!0-9]*) : ;;
+  *) lockfile="$lockfile.slot$HARNESS_TEST_SLOT" ;;
+esac
 release_run_lock() {
   [ -n "$lockfile" ] || return 0
   [ "$(cat "$lockfile" 2>/dev/null)" = "$$" ] && rm -f "$lockfile"
@@ -137,6 +144,7 @@ else
 fi
 trap 'exit 1' HUP INT TERM                 # a signal exits (into the EXIT cleanup); it never resumes the run
 export HARNESS_RUN_TESTS_NESTED=1          # every suite this run starts is nested
+unset HARNESS_TEST_SLOT                    # the gate's slot is this runner's, not its suites
 # Every suite that runs an installed init.sh must stay off the network (E38-F01): the update
 # check reads the harness remote, which would add a 3 s bound per gate run on an offline box and
 # a "newer version" line on an online one. The opt-out is silent by design. The update suite
