@@ -87,10 +87,12 @@ env -u HARNESS_RUN_TESTS_NESTED TMPDIR="$T/tmp" HARNESS_TEST_SLOT=2 sh "$RUNNER"
 rm -f "$_lock" "$_lock.slot2"
 pass "R3 under test-gate the lock is per slot: another slot runs, the same slot refuses [slot_lock]"
 
-# E99-F198: path_without resolves python3 when SOURCED, so a caller that narrows PATH for the
-# call still works where python3 lives off the narrowed PATH (Homebrew, pyenv).
+# E99-F198: path_without resolves the real python3 when SOURCED, so a caller that narrows PATH
+# for the call still works where python3 lives off it, or is a launcher (Homebrew, pyenv).
 mkdir -p "$T/pw-bin" "$T/pw-hide"
-ln -s "$(command -v python3)" "$T/pw-bin/python3"; : >"$T/pw-hide/gh"; chmod +x "$T/pw-hide/gh"
+# python3 here is a launcher like a pyenv shim: a bash script, which the narrowed PATH cannot run.
+printf '#!/usr/bin/env bash\nexec %s "$@"\n' "$(python3 -c 'import sys; print(sys.executable)')" >"$T/pw-bin/python3"
+chmod +x "$T/pw-bin/python3"; : >"$T/pw-hide/gh"; chmod +x "$T/pw-hide/gh"
 _pw_out="$(PATH="$T/pw-bin:$PATH" sh -c '. "$1/tests/lib/path_without.sh"; PATH="$2/pw-hide" path_without "$2" gh' _ "$ROOT" "$T")" \
   || fail "R3: path_without failed when python3 is not on the narrowed PATH"
 case "$_pw_out" in *pw-hide*) fail "R3: path_without kept the directory holding gh: $_pw_out" ;; esac

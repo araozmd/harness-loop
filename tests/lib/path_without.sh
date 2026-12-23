@@ -13,7 +13,10 @@
 # Needs python3 (a hard prerequisite of the harness). It is resolved when this file is
 # SOURCED, so a caller may narrow PATH for the call (PATH=/usr/bin:/bin path_without ...)
 # on a host whose python3 lives elsewhere (Homebrew, pyenv).
-_PW_PY="$(command -v python3 2>/dev/null || echo python3)"
+# The real interpreter, not a launcher: a pyenv shim is a bash script that the narrowed
+# PATH may not be able to run.
+_PW_PY="$(python3 -c 'import sys; print(sys.executable)' 2>/dev/null)"
+[ -n "$_PW_PY" ] || _PW_PY="$(command -v python3 2>/dev/null || echo python3)"
 
 path_without() {
   _pw_root="$1"; shift
