@@ -481,11 +481,18 @@ printf '%s\n' "$@" | xargs -P "$jobs" -I _SUITE_ sh -c '
     *" $base "*) [ -z "$fallback" ] || run="$fallback" ;;
     *) [ -z "$shim" ] || { PATH="$shim:$PATH"; export PATH; } ;;
   esac
+  # A private TMPDIR per suite, removed the moment the suite ends (E99-F199). A suite that
+  # forgets to clean a mktemp file or folder used to leave it in /tmp for good: hundreds
+  # per full run, and /tmp is RAM on many machines. mktemp honours TMPDIR, so every leak
+  # lands here and goes with the suite.
+  tmp="$work/$base.tmp"
+  mkdir -p "$tmp" && { TMPDIR="$tmp"; export TMPDIR; }
   if "$run" "$suite" >"$work/$base.log" 2>&1; then
     echo 0 >"$work/$base.rc"
   else
     echo $? >"$work/$base.rc"
   fi
+  chmod -R u+rwx "$tmp" 2>/dev/null; rm -rf "$tmp"
 ' _ _SUITE_ "$work" "$strict_sh" "$fallback_sh" "$exempt" "$shim" || true
 
 failed=0

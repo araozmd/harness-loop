@@ -4,6 +4,14 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
+## [0.121.0] — 2026-12-23
+
+### Fixed — test runs leave nothing in /tmp (E99-F199)
+- **A private TMPDIR per suite.** `tools/run-tests.sh` gives each suite its own TMPDIR under
+  its work folder and removes it when the suite ends, read-only leftovers included. Suites
+  that forgot to clean a `mktemp` file or folder left ~300 of them in /tmp per full run.
+- `test_suite_hygiene.sh` checks it with a suite that leaks on purpose `[suite_tmpdir]`.
+
 ## [0.120.0] — 2026-12-23
 
 ### Changed — focused rounds test only what changed (E99-F197)
