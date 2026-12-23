@@ -488,7 +488,18 @@ def tracked_footprint(child):
 PROJECT_OWNED = tuple(".harness/" + p for p in (
     "harness.config.yaml", "init.project.sh", "specs/product.md", "specs/glossary.md",
     "specs/vision.md", "specs/architecture.md", "specs/adr/", "specs/epics/", "state/",
-    "progress/", "umbrella.manifest.draft.yaml"))
+    "progress/", "umbrella.manifest.draft.yaml", "jira.pat"))
+
+# Files under .harness/ that an install writes but the umbrella's own harness may not hold.
+GENERATED = {".harness-version", ".opencode.stamp", ".escalation-arming", "telemetry.jsonl"}
+
+
+def shipped(harness_dir, path):
+    """True when `.harness/<rel>` is a file the harness itself ships (the umbrella's own
+    copy has it) or one an install generates. Anything else under a child's .harness/ (a
+    credential, an operator's note) is not provably ours, so cleanup keeps it."""
+    rel = path[len(".harness/"):]
+    return rel in GENERATED or os.path.isfile(os.path.join(harness_dir, rel))
 
 
 # Settings glue (opencode.json) is shared with the operator's own keys, so a harness mention
@@ -519,7 +530,7 @@ def same_as_stamp(child, path):
         return False
 
 
-def clean_leftovers(child):
+def clean_leftovers(child, harness_dir=None):
     """Remove UNTRACKED harness files from a child with nothing committed. Returns removed."""
     if not os.path.isfile(os.path.join(child, ".harness", ".harness-version")):
         return []
@@ -535,6 +546,8 @@ def clean_leftovers(child):
     for p in sorted(paths, key=lambda q: (q == stamp, q)):
         if p.startswith(PROJECT_OWNED):
             continue  # specs, board, config: the operator's work, never ours to delete
+        if harness_dir and p.startswith(".harness/") and not shipped(harness_dir, p):
+            continue  # not a file the harness ships: keep it (and report it below)
         if p in MIXED:
             # May hold the operator's own settings: remove it only when it was byte-identical
             # to the copy the installer stamped.
@@ -798,13 +811,13 @@ def cmd_setup(harness_dir, names):
             print("  invisible %-20s missing at %s" % (n, child))
             continue
         tracked = tracked_footprint(child)
-        removed = [] if tracked else clean_leftovers(child)
+        removed = [] if tracked else clean_leftovers(child, harness_dir)
         changed, problems = ensure_hooks(child, harness_dir, n)
         state = "guard hooks %s" % ("installed" if changed else "ok")
         print("  invisible %-20s %s" % (n, state))
         for p in removed:
             print("     removed leftover: %s" % p)
-        kept = [] if tracked else [p for p in untracked_harness(child) if p.startswith(PROJECT_OWNED)]
+        kept = [] if tracked else untracked_harness(child)  # whatever cleanup did not prove ours
         mixed = [p for p in MIXED if not tracked and p not in removed
                  and os.path.isfile(os.path.join(child, p))
                  and is_harness_file(child, p)]

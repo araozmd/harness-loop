@@ -298,6 +298,7 @@ L="$U/left"; mkchild "$L"
 mkdir -p "$L/.harness/agents" "$L/.harness/state" "$L/.claude/agents" "$L/.claude/commands"
 echo 0.1.0 > "$L/.harness/.harness-version"; echo body > "$L/.harness/agents/builder.md"
 echo '{}' > "$L/.harness/state/tasks.json"
+echo 'secret-token' > "$L/.harness/jira.pat"; echo 'my notes' > "$L/.harness/notes-of-mine.txt"
 echo 'Read `.harness/agents/builder.md`.' > "$L/.claude/agents/builder.md"
 echo 'Run `.harness/init.sh` first.' > "$L/.claude/commands/sdd-next.md"
 echo mine > "$L/.claude/commands/deploy.md"
@@ -314,7 +315,8 @@ check "setup removes legacy .agents/agents role files" '[ ! -e "$L/.agents/agent
 check "setup removes untracked harness body and glue" '[ ! -e "$L/.harness/agents/builder.md" ] && [ ! -e "$L/.claude/agents/builder.md" ] && [ ! -e "$L/.claude/commands/sdd-next.md" ]'
 check "setup removes untracked pi prompts and agents but keeps a look-alike" '[ ! -e "$L/.pi/prompts/sdd-next.md" ] && [ ! -e "$L/.pi/agents/builder.md" ] && [ -f "$L/.pi/agents/mine.md" ]'
 check "setup removes an untracked AGENTS.md that held only the block" '[ ! -e "$L/AGENTS.md" ]'
-check "setup keeps the operator's own board and says so" '[ -f "$L/.harness/state/tasks.json" ] && grep -q "kept 1 file(s) of your own work" "$T/setup.log"'
+check "setup keeps the operator's own board and says so" '[ -f "$L/.harness/state/tasks.json" ] && grep -q "kept 3 file(s) of your own work" "$T/setup.log"'
+check "setup keeps a credential and any file the harness does not ship" '[ -f "$L/.harness/jira.pat" ] && [ -f "$L/.harness/notes-of-mine.txt" ]'
 check "setup keeps an opencode.json that holds operator settings" 'grep -q mine "$L/opencode.json" && grep -q "kept opencode.json" "$T/setup.log"'
 check "setup keeps a file it does not own" '[ -f "$L/.claude/commands/deploy.md" ]'
 
