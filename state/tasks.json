@@ -1732,7 +1732,7 @@
         {
           "id": "E99-F197",
           "title": "Smarter focused tests for the harness repo: pick suites by the terms a diff changes in hot files, with a smoke set and a replayed-history report",
-          "status": "in-progress",
+          "status": "in-review",
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
