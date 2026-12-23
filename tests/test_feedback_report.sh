@@ -27,6 +27,10 @@ TOOL="$SRC/tools/harness-report.sh"
 T="$(mktemp -d 2>/dev/null || mktemp -d -t harness-report)"
 trap 'rm -rf "$T"' EXIT
 trap 'exit 1' HUP INT TERM  # a killed suite still runs its EXIT cleanup (2026-10-25)
+# A PATH with the base utilities and no gh. /usr/bin:/bin alone holds gh on some machines,
+# so a gh there is shadowed rather than assumed absent (E99-F198).
+. "$SRC/tests/lib/path_without.sh"
+NOGH_PATH="$(PATH=/usr/bin:/bin path_without "$T" gh)"
 
 STUBDIR="$T/bin"
 GLOG="$T/gh.log"
@@ -142,7 +146,7 @@ run_ok() {
 }
 
 # run_nogh — the gh-missing case: a PATH with the needed utilities and no gh at all
-# (/usr/bin:/bin holds git, date, sed, grep, awk and NOT gh — verified by the caller below).
+# (NOGH_PATH: /usr/bin:/bin with any gh shadowed — verified by the caller below).
 run_nogh() {
   _fx="$1"; shift
   if [ "${DETAILS_AUTO:-1}" = 1 ]; then
@@ -150,7 +154,7 @@ run_nogh() {
     set -- "$@" --details-file "$T/default.json"
   fi
   _rc=0
-  GH_LOG="$GLOG" GH_BODY_OUT="$BODY" PATH=/usr/bin:/bin \
+  GH_LOG="$GLOG" GH_BODY_OUT="$BODY" PATH="$NOGH_PATH" \
     sh "$_fx/.harness/tools/harness-report.sh" "$@" || _rc=$?
   [ "$_rc" -eq 0 ] \
     || fail "harness-report.sh exited $_rc with no gh on PATH — a missing gh must never fail the caller (args: $*)"
@@ -827,8 +831,8 @@ test_suite_is_executable() {
     || fail "non-functional: tests/test_feedback_report.sh is not executable"
   # The gh-missing case relies on this PATH having no gh; assert the premise so a host that
   # grows a /usr/bin/gh turns this into a loud failure rather than a false fallback.
-  if PATH=/usr/bin:/bin command -v gh >/dev/null 2>&1; then
-    fail "non-functional: /usr/bin:/bin now resolves gh, so the gh-missing fallback case no longer proves the absence path"
+  if PATH="$NOGH_PATH" command -v gh >/dev/null 2>&1; then
+    fail "non-functional: the no-gh PATH now resolves gh, so the gh-missing fallback case no longer proves the absence path"
   fi
   pass "tests/test_feedback_report.sh is executable and the gh-missing PATH premise holds (non-functional) [test_suite_is_executable]"
 }

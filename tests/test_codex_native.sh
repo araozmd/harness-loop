@@ -246,6 +246,9 @@ with tempfile.TemporaryDirectory(prefix='harness-native-') as temp:
     _regenerated={'sdd-pr-loop.md','sdd-plan.md','sdd-drill.md','builder-heavy.md','sdd-next.md','sdd-fix.md'}
     # E39-F05 regenerates .claude/agents/architect.md: the shim cites .harness/docs/agents/SPEC-FORMAT.md.
     _regenerated|={'architect.md'}
+    # E99-F186 regenerates .claude/agents/doc-critic.md: the shim now states the two files the
+    # critic may write (its note and one feedback-ledger entry), pinned by that feature's tests.
+    _regenerated|={'doc-critic.md'}
     for variant in ('all-five-on','all-five-models-on'):
         old=fresh('golden-'+variant)
         subprocess.run(['sh',str(src/'tests/fixtures/frontend-v0.78.1/materialize.sh'),variant,str(old)],check=True)

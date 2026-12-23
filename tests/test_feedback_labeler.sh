@@ -25,6 +25,10 @@ WF="$SRC/.github/workflows/harness-feedback-labeler.yml"
 T="$(mktemp -d 2>/dev/null || mktemp -d -t feedback-labeler)"
 trap 'rm -rf "$T"' EXIT
 trap 'exit 1' HUP INT TERM  # a killed suite still runs its EXIT cleanup (2026-10-25)
+# A PATH with the base utilities and no gh. /usr/bin:/bin alone holds gh on some machines,
+# so a gh there is shadowed rather than assumed absent (E99-F198).
+. "$SRC/tests/lib/path_without.sh"
+NOGH_PATH="$(PATH=/usr/bin:/bin path_without "$T" gh)"
 
 STUBDIR="$T/bin"
 GLOG="$T/gh.log"
@@ -715,12 +719,12 @@ test_parser_interface() {
   # parse classifies a fixture with NO gh on PATH (proving it needs no GitHub access).
   _f="$T/r11-valid.md"
   printf '%s\n' "$MARKER_HM" > "$_f"
-  _out="$(PATH=/usr/bin:/bin sh "$SCRIPT" parse "$_f")"
+  _out="$(PATH="$NOGH_PATH" sh "$SCRIPT" parse "$_f")"
   [ "$_out" = "$EXP_BUG" ] \
     || fail "R11: parse without gh on PATH did not classify (got: $(printf '%s' "$_out" | tr '\n' '|'))"
   # Positive control: that PATH really has no gh, so the assertion exercises absence.
-  if PATH=/usr/bin:/bin command -v gh >/dev/null 2>&1; then
-    fail "R11: /usr/bin:/bin resolves gh, so the no-GitHub-access assertion is not exercising absence"
+  if PATH="$NOGH_PATH" command -v gh >/dev/null 2>&1; then
+    fail "R11: the no-gh PATH resolves gh, so the no-GitHub-access assertion is not exercising absence"
   fi
   pass "R11 the parser is a checked-in, executable, tracked-100755 POSIX sh script whose parse mode needs no gh [test_parser_interface]"
 }

@@ -18,16 +18,11 @@ trap 'exit 1' HUP INT TERM  # a killed suite still runs its EXIT cleanup (2026-1
 fail() { echo "FAIL: $1" >&2; exit 1; }
 pass() { echo "ok - $1"; }
 
-# ── the sandbox PATH: real PATH minus every directory holding a `pi` ─────────────────────
-_sp_out=""; _sp_oifs="$IFS"; IFS=:
-set -- $PATH
-IFS="$_sp_oifs"
-for _sp_d in "$@"; do
-  [ -n "$_sp_d" ] || continue
-  [ -x "$_sp_d/pi" ] && continue
-  if [ -z "$_sp_out" ]; then _sp_out="$_sp_d"; else _sp_out="$_sp_out:$_sp_d"; fi
-done
-SANDBOX_PATH="$_sp_out"
+# ── the sandbox PATH: real PATH on which `pi` does not resolve ─────────────────────────
+# A directory holding `pi` is SHADOWED (everything else in it still resolves), not dropped:
+# on a machine with pi in /usr/bin, dropping it took awk and sed along (E99-F198).
+. "$SRC/tests/lib/path_without.sh"
+SANDBOX_PATH="$(path_without "$T" pi)"
 env -i PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 \
   && fail "sandbox setup: 'pi' still resolves on the sandbox PATH"
 for _c in awk sed grep sort tr cp mv rm mkdir cat cmp mktemp find python3 git readlink cksum ln xargs head wc date; do
