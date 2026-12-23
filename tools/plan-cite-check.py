@@ -596,16 +596,35 @@ def main(argv):
         if "--grandfathered" in args and "--sweep" in args:
             raise InputError("--grandfathered and --sweep are separate modes")
         if "--sweep" in args:
-            return main_sweep([a for a in args if a != "--sweep"])
+            return flushed(main_sweep([a for a in args if a != "--sweep"]))
         if "--grandfathered" in args:
-            return main_grandfathered([a for a in args if a != "--grandfathered"])
-        return main_lint(args)
+            return flushed(main_grandfathered([a for a in args if a != "--grandfathered"]))
+        return flushed(main_lint(args))
     except InputError as exc:
         sys.stderr.write("%serror: %s\n%s\n" % (PFX, exc, USAGE))
         return 2
     except Exception as exc:  # a bug or an environment the tool did not foresee: did not run
+        if isinstance(exc, BrokenPipeError):
+            silence_stdout()
         sys.stderr.write("%serror: internal: %s: %s\n" % (PFX, type(exc).__name__, exc))
         return 2
+
+
+def flushed(rc):
+    """Flush stdout before returning: Python 3.14 buffers more, so a write to a closed pipe
+    would otherwise fail at interpreter shutdown (exit 120), outside the error handler."""
+    sys.stdout.flush()
+    return rc
+
+
+def silence_stdout():
+    """Point stdout at /dev/null so the shutdown flush of what is still buffered cannot fail."""
+    try:
+        fd = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(fd, sys.stdout.fileno())
+        os.close(fd)
+    except (OSError, ValueError):
+        pass
 
 
 if __name__ == "__main__":

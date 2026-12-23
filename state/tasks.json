@@ -1744,6 +1744,15 @@
           "autonomous": true,
           "depends_on": [],
           "spec_path": "specs/epics/E99-maintenance/F196-invisible-children/"
+        },
+        {
+          "id": "E99-F198",
+          "title": "Make the full test gate green on machines with pi/gh in /usr/bin and Python 3.14; fix a stale codex-native oracle",
+          "status": "in-review",
+          "sdd": false,
+          "autonomous": true,
+          "depends_on": [],
+          "spec_path": "specs/epics/E99-maintenance/F198-env-test-failures/"
         }
       ]
     },
