@@ -10,7 +10,11 @@ All notable changes to the harness body are recorded here. Versions follow
 - **A private TMPDIR per suite.** `tools/run-tests.sh` gives each suite its own TMPDIR under
   its work folder and removes it when the suite ends, read-only leftovers included. Suites
   that forgot to clean a `mktemp` file or folder left ~300 of them in /tmp per full run.
-- `test_suite_hygiene.sh` checks it with a suite that leaks on purpose `[suite_tmpdir]`.
+- **`env -i` keeps TMPDIR.** Suites that run a tool under `env -i` dropped TMPDIR, so the
+  tool wrote to /tmp anyway (the pi preflight keeps its failed-install log on purpose).
+  Every such call now passes TMPDIR on.
+- `test_suite_hygiene.sh` checks both: a suite that leaks on purpose `[suite_tmpdir]`, and
+  no `env -i` without TMPDIR `[env_i_tmpdir]`.
 
 ## [0.120.0] — 2026-12-23
 

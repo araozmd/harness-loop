@@ -352,7 +352,7 @@ test_empty_non_git_install_succeeds() {
   [ ! -e "$TGT/.git" ] \
     || fail "R7: fixture is already a git work tree — this is not the empty, non-git target the case names"
   _rc=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$HOME_SANDBOX" CODEX_HOME="$CODEX_SANDBOX" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$HOME_SANDBOX" CODEX_HOME="$CODEX_SANDBOX" \
     sh "$SRC/harness-install.sh" --agents=claude --builder-backend=in-session \
       --pr-loop=false "$TGT" \
     >"$INSTALL_OUT" 2>"$INSTALL_ERR" || _rc=$?
@@ -431,7 +431,7 @@ test_banner_points_at_sdd_plan() {
   _cx_codex_home="$T/codex-advice-codex-home"
   mkdir -p "$_cx_tgt" "$_cx_home" "$_cx_codex_home"
   _cx_rc=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_cx_home" CODEX_HOME="$_cx_codex_home" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_cx_home" CODEX_HOME="$_cx_codex_home" \
     sh "$SRC/harness-install.sh" --agents=codex --builder-backend=in-session \
       --pr-loop=false "$_cx_tgt" \
     >"$T/codex-advice.out" 2>"$T/codex-advice.err" || _cx_rc=$?
@@ -516,7 +516,7 @@ test_multi_host_banner_emits_one_workflow() {
   _mh_codex_home="$T/multi-advice-codex-home"
   mkdir -p "$_mh_tgt" "$_mh_home" "$_mh_codex_home"
   _mh_rc=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_mh_home" CODEX_HOME="$_mh_codex_home" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_mh_home" CODEX_HOME="$_mh_codex_home" \
     sh "$SRC/harness-install.sh" --agents=all --builder-backend=in-session \
       --pr-loop=false "$_mh_tgt" \
     >"$T/multi-advice.out" 2>"$T/multi-advice.err" || _mh_rc=$?
@@ -573,7 +573,7 @@ test_umbrella_cascade_suppresses_single_repo_banner() {
   _um_codex="$T/umbrella-codex-home"
   mkdir -p "$_um/child-a/.git" "$_um/child-b/.git" "$_um_home" "$_um_codex"
   _um_rc=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_um_home" CODEX_HOME="$_um_codex" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_um_home" CODEX_HOME="$_um_codex" \
     sh "$SRC/harness-install.sh" --umbrella "$_um" --agents=claude \
       --builder-backend=in-session --pr-loop=false \
     >"$T/umbrella.out" 2>"$T/umbrella.err" || _um_rc=$?
@@ -743,7 +743,7 @@ test_prior_pristine_product_stub_is_refreshed() {
   _pr_codex="$T/refresh-codex-home"
   mkdir -p "$_pr_tgt" "$_pr_home" "$_pr_codex"
   _pr_rc=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_pr_home" CODEX_HOME="$_pr_codex" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_pr_home" CODEX_HOME="$_pr_codex" \
     sh "$SRC/harness-install.sh" --agents=claude --builder-backend=in-session \
       --pr-loop=false "$_pr_tgt" \
     >"$T/refresh-1.out" 2>"$T/refresh-1.err" || _pr_rc=$?
@@ -761,7 +761,7 @@ test_prior_pristine_product_stub_is_refreshed() {
     || fail "R8d: the prior fixture lacks its stale /sdd-next front door — fixture shape is stale"
   # Upgrade in place.
   _pr_rc2=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_pr_home" CODEX_HOME="$_pr_codex" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_pr_home" CODEX_HOME="$_pr_codex" \
     sh "$SRC/harness-install.sh" --agents=claude --builder-backend=in-session \
       --pr-loop=false "$_pr_tgt" \
     >"$T/refresh-2.out" 2>"$T/refresh-2.err" || _pr_rc2=$?
@@ -787,7 +787,7 @@ test_edited_product_md_is_preserved_on_upgrade() {
   _ed_codex="$T/edit-codex-home"
   mkdir -p "$_ed_tgt" "$_ed_home" "$_ed_codex"
   _ed_rc=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_ed_home" CODEX_HOME="$_ed_codex" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_ed_home" CODEX_HOME="$_ed_codex" \
     sh "$SRC/harness-install.sh" --agents=claude --builder-backend=in-session \
       --pr-loop=false "$_ed_tgt" \
     >"$T/edit-1.out" 2>"$T/edit-1.err" || _ed_rc=$?
@@ -800,7 +800,7 @@ test_edited_product_md_is_preserved_on_upgrade() {
   _ed_before="$T/edit-before.cksum"
   cksum "$_ed_prod" > "$_ed_before"
   _ed_rc2=0
-  env -i PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_ed_home" CODEX_HOME="$_ed_codex" \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HARNESS_DEFAULT_FOOTPRINT=installed HOME="$_ed_home" CODEX_HOME="$_ed_codex" \
     sh "$SRC/harness-install.sh" --agents=claude --builder-backend=in-session \
       --pr-loop=false "$_ed_tgt" \
     >"$T/edit-2.out" 2>"$T/edit-2.err" || _ed_rc2=$?

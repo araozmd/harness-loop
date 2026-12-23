@@ -2171,7 +2171,7 @@ pass ".harness/.agents persists the selection sorted, coexists with the roles di
 # prompts). The detection matrix itself lives in tests/test_agents_host.sh.
 TH="$(mktemp -d 2>/dev/null || mktemp -d -t harness)"
 mkdir -p "$TH/home" "$TH/ch" "$TH/t"
-env -i PATH="$PATH" HOME="$TH/home" CODEX_HOME="$TH/ch" CLAUDECODE=1 \
+env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HOME="$TH/home" CODEX_HOME="$TH/ch" CLAUDECODE=1 \
   sh "$SRC/harness-install.sh" --agents=host "$TH/t" >/dev/null 2>&1 \
   || fail "E19-F01 R28: --agents=host exited non-zero"
 [ -f "$TH/t/CLAUDE.md" ]     || fail "E19-F01 R28: detected host did not stamp CLAUDE.md"

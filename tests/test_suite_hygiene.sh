@@ -125,4 +125,16 @@ _left="$(ls -A "$T/tmp4")"
 [ -z "$_left" ] || fail "F199: the run left files in TMPDIR: $_left"
 pass "each suite gets a private TMPDIR the runner removes, leaks included [suite_tmpdir]"
 
+# E99-F199: `env -i` drops TMPDIR, so a tool run under it writes to /tmp and the runner's
+# private TMPDIR cannot collect what it leaves. Every `env -i` in a suite passes TMPDIR on.
+_bad=""
+for f in "$ROOT"/tests/*.sh "$ROOT"/tests/lib/*.sh; do
+  [ -f "$f" ] || continue
+  case "$f" in */test_suite_hygiene.sh) continue ;; esac
+  _hits="$(grep -n '^[^#]*env -i ' "$f" | grep -v 'TMPDIR=' | grep -v "grep -[a-zA-Z]* '[^']*env -i" || :)"
+  [ -z "$_hits" ] || _bad="$_bad ${f#$ROOT/}:$(printf '%s\n' "$_hits" | cut -d: -f1 | tr '\n' ',')"
+done
+[ -z "$_bad" ] || fail "F199: env -i without TMPDIR (pass TMPDIR=\"\${TMPDIR:-/tmp}\"):$_bad"
+pass "every env -i in the suites passes TMPDIR on [env_i_tmpdir]"
+
 echo "ALL PASSED (test_suite_hygiene.sh)"

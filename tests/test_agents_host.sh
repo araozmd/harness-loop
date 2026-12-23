@@ -48,7 +48,7 @@ hrun() {
     shift
     _hr_i=$((_hr_i + 1))
   done
-  env -i PATH="$PATH" HOME="$_hr_dir/home" CODEX_HOME="$_hr_dir/ch" "$@"
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HOME="$_hr_dir/home" CODEX_HOME="$_hr_dir/ch" "$@"
 }
 
 # sandbox <name> — a fresh per-case sandbox dir; prints its path.
@@ -878,7 +878,7 @@ test_suite_hygiene() {
   _named="$(grep -n 'harness-install' "$_self" | grep -v 'grep ' | grep -v 'INST=' | grep -v 'fail "' | grep -c . || :)"
   [ "$_named" -le 1 ] \
     || fail "R29: the installer is invoked outside hrun ($_named sites) — env control is lost"
-  grep -q 'env -i PATH=' "$_self" || fail "R29: hrun does not run the installer under env -i"
+  grep -q 'env -i .*PATH=' "$_self" || fail "R29: hrun does not run the installer under env -i"
   grep -q 'CODEX_HOME="$_hr_dir/ch"' "$_self" \
     || fail "R29: hrun does not sandbox CODEX_HOME under the case's own temp dir"
   return 0
