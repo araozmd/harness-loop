@@ -17,6 +17,8 @@ All notable changes to the harness body are recorded here. Versions follow
 - **`run-tests.sh` under `test-gate.py`** takes a lock per gate slot (`HARNESS_TEST_SLOT`),
   not one per machine. The gate already caps runs per machine; with the machine-wide lock,
   slots 2..N refused every run.
+- **`tests/test_codex_native.sh`** live opencode probe waits for the project's agents, not
+  the first non-empty list: under load opencode lists its built-ins first.
 - This repository runs no tests in CI: the local full gate is the only full run, and with
   these ten fixed it can go green and record a receipt.
 

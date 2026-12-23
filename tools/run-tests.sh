@@ -144,6 +144,7 @@ else
 fi
 trap 'exit 1' HUP INT TERM                 # a signal exits (into the EXIT cleanup); it never resumes the run
 export HARNESS_RUN_TESTS_NESTED=1          # every suite this run starts is nested
+unset HARNESS_TEST_SLOT                    # the gate's slot is this runner's, not its suites
 # Every suite that runs an installed init.sh must stay off the network (E38-F01): the update
 # check reads the harness remote, which would add a 3 s bound per gate run on an offline box and
 # a "newer version" line on an online one. The opt-out is silent by design. The update suite
