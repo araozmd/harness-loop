@@ -1773,6 +1773,7 @@ UM_HEADS='# Umbrella coordinator (cross-repo features)
 ## Opt-in switch (single-repo stays inert)
 ## Installing the umbrella (cascade)
 ### The landing audit — "complete" means committed
+## Invisible children (`footprint: none`, v0.118.0+)
 ## The thin child (v0.54.0+)
 ### Standalone entry still works — that is the acceptance bar
 ### What this does and does not change
@@ -1788,11 +1789,11 @@ UM_HEADS='# Umbrella coordinator (cross-repo features)
 ## Integration verification (rollup)
 ## Promoting a single install to a coordinator
 ## Manifest reference'
-um_heads_problem() { [ "$(unfenced "$1" | grep '^#')" = "$UM_HEADS" ] || echo "the headings are not the 19 base headings in base order"; return 0; }
+um_heads_problem() { [ "$(unfenced "$1" | grep '^#')" = "$UM_HEADS" ] || echo "the headings are not the 20 base headings in base order"; return 0; }
 F04_R1_counterpart_headings_in_order() {
   _bad="$(um_heads_problem "$ROOT/$UM_A")"
   [ -z "$_bad" ] || fail "F04 R1: docs/agents/UMBRELLA.md: $_bad"
-  [ "$(printf '%s\n' "$UM_HEADS" | wc -l | tr -d ' ')" -eq 19 ] || fail "F04 R1: setup: the expected list is not 19 headings"
+  [ "$(printf '%s\n' "$UM_HEADS" | wc -l | tr -d ' ')" -eq 20 ] || fail "F04 R1: setup: the expected list is not 20 headings"
   rm -rf "$T/f42"; mkdir -p "$T/f42"
   awk '/^## Concepts$/ { print "## Manifest reference"; next } /^## Manifest reference$/ { print "## Concepts"; next } { print }' "$ROOT/$UM_A" > "$T/f42/a.md"
   cmp -s "$ROOT/$UM_A" "$T/f42/a.md" && fail "F04 R1: setup: the swap mutant did not apply"
@@ -1927,6 +1928,7 @@ F04_R11_registry_and_index() {
 # F04_R3 — the human UMBRELLA's shape. shape_problems is the slice-2 helper, called with this slice's lists.
 HUMAN_UM_HEADS='## What the umbrella is
 ## Set it up
+## Repos other people own
 ## Thin children and full copies
 ## A shared spec repository
 ## How a cross-repo feature runs
@@ -1934,6 +1936,7 @@ HUMAN_UM_HEADS='## What the umbrella is
 ## Further reading'
 HUMAN_UM_ANCHORS='agents/UMBRELLA.md#opt-in-switch-single-repo-stays-inert
 agents/UMBRELLA.md#installing-the-umbrella-cascade
+agents/UMBRELLA.md#invisible-children-footprint-none-v01180
 agents/UMBRELLA.md#the-thin-child-v0540
 agents/UMBRELLA.md#migrating-an-existing-child---thin
 agents/UMBRELLA.md#--standalone--the-way-back
@@ -1949,7 +1952,7 @@ F04_R3_umbrella_shape() {
   [ -f "$ROOT/$UM_H" ] || fail "F04 R3: docs/UMBRELLA.md does not exist"
   _bad="$(shape_problems "$ROOT/$UM_H" "$HUMAN_UM_HEADS" "$HUMAN_UM_ANCHORS" UMBRELLA.md)"
   [ -z "$_bad" ] || fail "F04 R3: docs/UMBRELLA.md: $(printf '%s' "$_bad" | tr '\n' ';')"
-  [ "$(printf '%s\n' "$HUMAN_UM_ANCHORS" | wc -l | tr -d ' ')" -eq 13 ] || fail "F04 R3: setup: the anchor list is not 13 entries"
+  [ "$(printf '%s\n' "$HUMAN_UM_ANCHORS" | wc -l | tr -d ' ')" -eq 14 ] || fail "F04 R3: setup: the anchor list is not 14 entries"
   # mutants on private copies: each must be reported
   rm -rf "$T/f43b"; mkdir -p "$T/f43b/docs"; DOCS_DIR="$T/f43b/docs"
   sed 's/^## Set it up$/## Install/' "$ROOT/$UM_H" > "$T/f43b/docs/a.md"

@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_cascade.sh — test contract for E03-F02 (cascade installer).
 # Zero-dependency POSIX sh, matching tests/test_install.sh house style (self-cleaning
 # mktemp tree, fail/pass helpers). Covers every R-id in cascade-installer.tests.md.

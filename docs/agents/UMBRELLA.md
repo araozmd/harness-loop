@@ -83,6 +83,61 @@ audit entirely, as it writes nothing. Re-run any time to pick up newly-added chi
 idempotent and never clobbers a bootstrap-filled manifest entry. Bootstrap then fills
 each entry's `test_command`/`delegate_cmd` and the coordinator's `integration_command`.
 
+## Invisible children (`footprint: none`, v0.118.0+)
+
+An umbrella often drives repos that other people own: an employer's services, a client's
+monorepo. Each manifest entry says how much of the harness its child may hold:
+
+| `footprint:` | In the child | Commands come from | PR loop |
+|---|---|---|---|
+| `none` | nothing committed; local guard hooks in `.git/hooks` only | the manifest entry (`test_command`, optional `focused_test_command`) | refused (exit 13) |
+| `installed` | the full child install, as before | the child's own config | as configured |
+
+- **Defaults.** An entry with no `footprint:` is `installed`, so existing umbrellas are
+  unchanged. The cascade writes `footprint:` into each NEW entry: `--footprint=<value>`,
+  else `HARNESS_DEFAULT_FOOTPRINT`, else `none`. A child that already holds an install
+  stays `installed`, since its files are already visible.
+- **Single repo.** An employer project that is one repo is an umbrella with one child.
+  There is no separate mode.
+- **What the cascade does for a `none` child.** It installs nothing and runs
+  `python3 .harness/tools/footprint.py setup <child>`, which installs the guard hooks,
+  removes UNTRACKED harness files (an old uncommitted install), keeps any of your own
+  work found in the child's `.harness/` (specs, board, config) and names it, and adds the
+  Claude Code hook to the umbrella's `.claude/settings.json`. A `none` child is never in
+  the landing audit.
+- **Committed old install.** Reported, never removed automatically: removal is itself a
+  visible change, and tests or teammates may rely on the files.
+  `python3 .harness/tools/footprint.py detach <child>` removes the harness files on a new
+  local branch (`remove-local-agent-config`) with a plain commit, strips the pointer
+  block from `AGENTS.md`/`CLAUDE.md`, drops `.gitignore` lines that name `.harness`, and
+  marks the entry `none`. It never pushes; it prints the push and PR command.
+
+**The guards (deterministic, because prompts are forgotten).**
+
+| Guard | Where | Refuses |
+|---|---|---|
+| `commit-msg` hook | child `.git/hooks` (shared by its worktrees) | a message with a feature id or harness wording; staged harness paths or markers; a harness-style branch |
+| `pre-push` hook | same | the same checks over every commit being pushed, and the branch names |
+| Claude Code `PreToolUse` hook | umbrella `.claude/settings.json` | in a `none` child: `--no-verify`, `git commit -n`, `core.hooksPath` overrides, labels (`gh label`, `--label`/`--add-label`), and gh PR, issue and `gh api` text (titles, bodies, `--body-file`, `-f`/`-F` fields, `--input`) with harness markers |
+| `wait-for-codex.sh preflight` | the PR loop | running at all in a `none` child (exit 13) |
+| `init.sh` audit | coordinator | re-installs missing or stale hooks and the Claude hook; reports a committed old install, leftovers, and hooks it may not install |
+
+Deletions always pass, so a cleanup can land. The hooks are local to the clone: if the
+umbrella is gone they do nothing, so they never block you after you leave. When the child
+sets `core.hooksPath` (husky and similar) or has a `commit-msg`/`pre-push` hook of its own,
+the guard is not installed there and the audit says so; the Claude hook and the
+Reviewer's checks still apply. Markers are listed in `tools/footprint.py`.
+
+The Claude hook is a backstop, not a sandbox. It reads the commands an agent runs, and a
+command line can say the same thing many ways (`gh` alone has dozens of flags). The git
+hooks are what stop a commit or a push that carries a trace; the Claude hook catches PR and
+issue text, which never passes through git.
+
+**How agents work in a `none` child.** From the umbrella, as the Orchestrator's "Invisible children" section says: no child
+board (the umbrella slice is the Builder's precondition), slice `.tasks`/`.tests` kept
+in the umbrella, tests through `python3 tools/test-gate.py --child <repo>`, plain branch,
+commit and PR text, no labels, no `/sdd-pr-loop`.
+
 ## The thin child (v0.54.0+)
 
 This section describes the thin layout. Existing full-copy children keep their local
@@ -480,7 +535,8 @@ board; promotion writes no child-local board.
 
 ## Manifest reference
 See `umbrella.manifest.example.yaml`. One entry per child repo under `repos:`, each
-with `path`, `init`, `test_command`, and `delegate_cmd`. `delegate_cmd` is **required
+with `path`, `init`, `test_command`, and `delegate_cmd`, plus optional `footprint`
+(`none` or `installed`; absent means `installed`) and `focused_test_command`. `delegate_cmd` is **required
 only under `backend: delegate`**; under the default `backend: in-session` it is unused
 and may be left empty. A slice whose `repo` is absent from `repos:` is undispatchable
 and must be reported. `scaffold_cmd` is an optional per-entry key and is opaque: the

@@ -67,6 +67,9 @@
 #        child repo) — re-run from the repo `gh` can resolve, or `gh repo set-default`.
 #  10  → `preflight` only, USAGE bucket: the PR number does not resolve, or resolves to a
 #        PR that is not OPEN. Remedy: pass an existing, open PR number.
+#  13  → `preflight` only, INVISIBLE CHILD (E99-F196): the current repo is an umbrella child
+#        marked `footprint: none`. The loop's comments and labels would show the harness to
+#        the people who own that repo, so it refuses before posting anything.
 #  12  → `wait` mode ONLY (#356): a Codex-bot issue comment posted at/after THIS round's
 #        trigger carries a provider error (its body says "Unknown error", case-insensitive, with no
 #        "Reviewed commit" banner) instead of a review, and no findings or clean verdict
@@ -310,6 +313,12 @@ wfc_codex_error() {
 # five days. Splitting the codes makes the two undiagnosable-by-number-alone again.
 wfc_preflight() {
   _pf_pr="$1"
+  _pf_fp="$(dirname -- "$0")/footprint.py"
+  if [ -f "$_pf_fp" ] && command -v python3 >/dev/null 2>&1 \
+     && _pf_child="$(python3 "$_pf_fp" which "$PWD" 2>/dev/null)"; then
+    echo "wait-for-codex preflight: this repo is umbrella child '$_pf_child', marked footprint: none — the PR loop's comments and labels would be visible there; open the PR and hand it to the repo's own reviewers" >&2
+    return 13
+  fi
   if ! command -v gh >/dev/null 2>&1; then
     echo "wait-for-codex preflight: \`gh\` is not on PATH — install the GitHub CLI (https://cli.github.com) or set pr_loop.enabled: false" >&2
     return "$WFC_EXIT_PREFLIGHT_AUTH"

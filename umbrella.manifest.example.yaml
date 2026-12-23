@@ -34,10 +34,17 @@
 #
 # `scaffold_cmd:` is optional and opaque: the harness never interprets it; only the
 # E28-F03 promotion runs it.
+#
+# `footprint:` (E99-F196) is `none` or `installed`; absent means `installed`. A `none`
+# child holds nothing of the harness: agents work in it from here, its tests run with
+# `python3 .harness/tools/test-gate.py --child <name>` using `test_command` (and optional
+# `focused_test_command`) below, and local git hooks refuse harness ids, paths and wording.
+# See docs/agents/UMBRELLA.md → "Invisible children".
 
 repos:
   viernes-bff:
     path: ../viernes-bff          # filesystem path to the child repo, relative to THIS manifest's dir
+    footprint: installed          # none: nothing of the harness in the child; installed: full install
     init: ./init.sh               # that repo's own environment gate
     test_command: "npm test"      # that repo's own verification (its verification.test_command)
     delegate_cmd: ""              # only for backend: delegate — invoked as <delegate_cmd> <feature-id> <abs-spec-path>

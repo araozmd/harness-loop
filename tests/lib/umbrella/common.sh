@@ -4,6 +4,8 @@ set -eu
 # assert artifacts across the full matrix; pin the pre-flip selection explicitly
 # (an explicit --agents in any call still wins over this env seed).
 export HARNESS_AGENTS="claude,codex,opencode"
+# E99-F196: these suites cover the full child install; new children default to footprint: none.
+export HARNESS_DEFAULT_FOOTPRINT=installed
 
 SRC="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 SCHEMA="$SRC/store/tasks.schema.json"
