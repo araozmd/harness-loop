@@ -1732,7 +1732,7 @@
         {
           "id": "E99-F196",
           "title": "Invisible children: footprint: none in the umbrella manifest keeps employer repos free of harness files, with deterministic guards (git hooks, Claude hook, init audit) and an explicit --detach",
-          "status": "in-progress",
+          "status": "in-review",
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
