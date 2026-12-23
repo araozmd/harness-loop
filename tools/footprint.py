@@ -293,9 +293,14 @@ def no_longer_none(harness_dir, repo):
     """True when the manifest no longer marks `repo` as a `none` child (switched to
     installed, or its entry removed): a stale guard hook must then stay silent."""
     try:
-        _mf, repos = load(harness_dir)
+        mf, repos = load(harness_dir)
     except (OSError, ValueError):
         return False  # unreadable manifest: keep guarding
+    if mf is None or not repos:
+        # No manifest found, or one with no entries (moved, deleted, mid-rewrite): nothing
+        # PROVES the child left `none`, so the guard stays on. Failing open here would let
+        # traces through exactly when the umbrella's config is broken.
+        return False
     return child_for(repo, repos) is None
 
 
@@ -468,6 +473,21 @@ def untracked_harness(child):
 BLOCK = re.compile(r"\n?<!-- harness:begin -->.*?<!-- harness:end -->\n?", re.S)
 
 
+STAMPS = {"opencode.json": ".harness/.opencode.stamp"}
+
+
+def same_as_stamp(child, path):
+    """True when `path` is byte-identical to the installer's stamped copy of it."""
+    stamp = STAMPS.get(path)
+    if not stamp:
+        return False
+    try:
+        with open(os.path.join(child, path), "rb") as a, open(os.path.join(child, stamp), "rb") as b:
+            return a.read() == b.read()
+    except OSError:
+        return False
+
+
 def clean_leftovers(child):
     """Remove UNTRACKED harness files from a child with nothing committed. Returns removed."""
     if not os.path.isfile(os.path.join(child, ".harness", ".harness-version")):
@@ -477,13 +497,21 @@ def clean_leftovers(child):
             ".agents", ".codex", ".pi/prompts", ".pi/agents", "opencode.json")
     paths = {p for p in r.stdout.split("\0") if p}
     removed = []
+    # decide BEFORE anything is removed: the stamps live in .harness/ and go in the loop
+    pristine = {p for p in MIXED if p in paths and same_as_stamp(child, p)}
     stamp = ".harness/.harness-version"
     # the stamp goes last: if a removal is interrupted, the next run still finds it and resumes
     for p in sorted(paths, key=lambda q: (q == stamp, q)):
         if p.startswith(PROJECT_OWNED):
             continue  # specs, board, config: the operator's work, never ours to delete
         if p in MIXED:
-            continue  # may hold the operator's own settings
+            # May hold the operator's own settings: remove it only when it was byte-identical
+            # to the copy the installer stamped.
+            if p not in pristine:
+                continue
+            os.remove(os.path.join(child, p))
+            removed.append(p)
+            continue
         if not is_harness_file(child, p):
             continue
         full = os.path.join(child, p)
@@ -707,7 +735,8 @@ def cmd_setup(harness_dir, names):
         for p in removed:
             print("     removed leftover: %s" % p)
         kept = [] if tracked else [p for p in untracked_harness(child) if p.startswith(PROJECT_OWNED)]
-        mixed = [p for p in MIXED if not tracked and os.path.isfile(os.path.join(child, p))
+        mixed = [p for p in MIXED if not tracked and p not in removed
+                 and os.path.isfile(os.path.join(child, p))
                  and is_harness_file(child, p)]
         if mixed:
             print("     ⚠️  kept %s: it may hold your own settings; remove the harness lines by hand"
@@ -797,8 +826,10 @@ def set_footprint(manifest, name, value):
         lines[fp_line] = "    footprint: %s" % value
     else:
         lines.insert(at + 1, "    footprint: %s" % value)
-    with open(manifest, "w") as fh:
+    tmp = manifest + ".%d.tmp" % os.getpid()
+    with open(tmp, "w") as fh:
         fh.write("\n".join(lines))
+    os.replace(tmp, manifest)  # atomic: a guard hook never reads a half-written manifest
 
 
 def cmd_detach(harness_dir, name):

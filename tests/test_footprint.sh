@@ -153,6 +153,15 @@ mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
 cm -m "Add x"; rc=$?
 check "stale hooks pass a harness file once the manifest entry is removed" '[ "$rc" = 0 ] && ! grep -q "^  api:" "$U/umbrella.manifest.yaml"'
 git -C "$A" reset -q --hard HEAD~1; rm -rf "$A/.harness"; cp "$T/manifest.bak" "$U/umbrella.manifest.yaml"
+# ...but a manifest that is missing or empty proves nothing: the guard stays on
+mv "$U/umbrella.manifest.yaml" "$T/manifest.moved"
+mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
+cm -m "Add x" 2>/dev/null; rc=$?
+check "hooks keep guarding when the manifest is missing" '[ "$rc" != 0 ]'
+: > "$U/umbrella.manifest.yaml"
+cm -m "Add x" 2>/dev/null; rc=$?
+check "hooks keep guarding when the manifest is empty" '[ "$rc" != 0 ]'
+git -C "$A" reset -q; rm -rf "$A/.harness"; mv "$T/manifest.moved" "$U/umbrella.manifest.yaml"
 
 # ── claude-hook ──────────────────────────────────────────────────────────────────────
 ev() { printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":%s}}' "$1" "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$2")"; }
@@ -252,6 +261,14 @@ check "setup removes an untracked AGENTS.md that held only the block" '[ ! -e "$
 check "setup keeps the operator's own board and says so" '[ -f "$L/.harness/state/tasks.json" ] && grep -q "kept 1 file(s) of your own work" "$T/setup.log"'
 check "setup keeps an opencode.json that holds operator settings" 'grep -q mine "$L/opencode.json" && grep -q "kept opencode.json" "$T/setup.log"'
 check "setup keeps a file it does not own" '[ -f "$L/.claude/commands/deploy.md" ]'
+
+P="$U/pristine"; mkchild "$P"
+mkdir -p "$P/.harness/agents"; echo 0.1.0 > "$P/.harness/.harness-version"
+echo '{"instructions":[".harness/AGENTS.md"]}' > "$P/opencode.json"
+cp "$P/opencode.json" "$P/.harness/.opencode.stamp"
+printf '  pristine:\n    path: ./pristine\n    footprint: none\n' >> "$U/umbrella.manifest.yaml"
+fp setup pristine >"$T/setup2.log"
+check "setup removes an opencode.json identical to the installer's stamp" '[ ! -e "$P/opencode.json" ] && ! grep -q "kept opencode.json" "$T/setup2.log"'
 
 O="$U/old"; mkchild "$O"
 mkdir -p "$O/.harness/agents" "$O/.claude/agents" "$O/.claude/commands"
