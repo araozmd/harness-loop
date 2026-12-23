@@ -134,6 +134,23 @@ cm --allow-empty -m "E05-F01"; rc=$?
 check "hooks do nothing when the umbrella's guard is gone" '[ "$rc" = 0 ]'
 git -C "$A" reset -q --hard HEAD~1; mv "$T/fp.bak" "$U/.harness/tools/footprint.py"
 
+# a child that stops being invisible is no longer guarded by its leftover hooks
+cp "$U/umbrella.manifest.yaml" "$T/manifest.bak"
+sed '/^  api:/,/^  [a-z]*:/ s/footprint: none/footprint: installed/' "$T/manifest.bak" > "$U/umbrella.manifest.yaml"
+mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
+cm -m "Add x"; rc=$?
+check "stale hooks pass a harness file once the manifest says installed" '[ "$rc" = 0 ] && ! grep -q "footprint: none" "$U/umbrella.manifest.yaml"'
+git -C "$A" reset -q --hard HEAD~1; rm -rf "$A/.harness"
+python3 - "$T/manifest.bak" "$U/umbrella.manifest.yaml" <<'PY'
+import re, sys
+t = open(sys.argv[1]).read()
+open(sys.argv[2], "w").write(re.sub(r"(?m)^  api:\n(?:    .*\n)*", "", t))
+PY
+mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
+cm -m "Add x"; rc=$?
+check "stale hooks pass a harness file once the manifest entry is removed" '[ "$rc" = 0 ] && ! grep -q "^  api:" "$U/umbrella.manifest.yaml"'
+git -C "$A" reset -q --hard HEAD~1; rm -rf "$A/.harness"; cp "$T/manifest.bak" "$U/umbrella.manifest.yaml"
+
 # ── claude-hook ──────────────────────────────────────────────────────────────────────
 ev() { printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":%s}}' "$1" "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$2")"; }
 hook "$(ev "$U" 'cd api && gh pr create --title "Add a" --body "Implements E03-F01"')"; rc=$?

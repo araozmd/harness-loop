@@ -286,8 +286,20 @@ def refuse(findings, where):
     return 1
 
 
-def hook_commit_msg(msgfile):
+def no_longer_none(harness_dir, repo):
+    """True when the manifest no longer marks `repo` as a `none` child (switched to
+    installed, or its entry removed): a stale guard hook must then stay silent."""
+    try:
+        _mf, repos = load(harness_dir)
+    except (OSError, ValueError):
+        return False  # unreadable manifest: keep guarding
+    return child_for(repo, repos) is None
+
+
+def hook_commit_msg(msgfile, harness_dir=HARNESS_DIR):
     repo = os.getcwd()
+    if no_longer_none(harness_dir, repo):
+        return 0
     with open(msgfile, errors="surrogateescape") as fh:
         findings = message_findings(fh.read())
     ns = git(repo, "diff", "--cached", "--name-status", "-M").stdout
@@ -308,8 +320,10 @@ def commit_findings(repo, sha):
     return out
 
 
-def hook_pre_push(stdin_text):
+def hook_pre_push(stdin_text, harness_dir=HARNESS_DIR):
     repo = os.getcwd()
+    if no_longer_none(harness_dir, repo):
+        return 0
     findings = []
     for line in stdin_text.splitlines():
         parts = line.split()
@@ -869,9 +883,9 @@ def main(argv):
     cmd, rest = args[0], args[1:]
     try:
         if cmd == "commit-msg" and len(rest) == 1:
-            return hook_commit_msg(rest[0])
+            return hook_commit_msg(rest[0], harness_dir)
         if cmd == "pre-push":
-            return hook_pre_push(sys.stdin.read())
+            return hook_pre_push(sys.stdin.read(), harness_dir)
         if cmd == "claude-hook":
             return claude_hook(harness_dir, sys.stdin.read())
         if cmd == "check-text":
