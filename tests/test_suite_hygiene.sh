@@ -87,6 +87,15 @@ env -u HARNESS_RUN_TESTS_NESTED TMPDIR="$T/tmp" HARNESS_TEST_SLOT=2 sh "$RUNNER"
 rm -f "$_lock" "$_lock.slot2"
 pass "R3 under test-gate the lock is per slot: another slot runs, the same slot refuses [slot_lock]"
 
+# E99-F198: path_without resolves python3 when SOURCED, so a caller that narrows PATH for the
+# call still works where python3 lives off the narrowed PATH (Homebrew, pyenv).
+mkdir -p "$T/pw-bin" "$T/pw-hide"
+ln -s "$(command -v python3)" "$T/pw-bin/python3"; : >"$T/pw-hide/gh"; chmod +x "$T/pw-hide/gh"
+_pw_out="$(PATH="$T/pw-bin:$PATH" sh -c '. "$1/tests/lib/path_without.sh"; PATH="$2/pw-hide" path_without "$2" gh' _ "$ROOT" "$T")" \
+  || fail "R3: path_without failed when python3 is not on the narrowed PATH"
+case "$_pw_out" in *pw-hide*) fail "R3: path_without kept the directory holding gh: $_pw_out" ;; esac
+pass "path_without works with python3 off the narrowed PATH and hides the named command [path_without_python]"
+
 # ── R4: a signal exits (into the EXIT cleanup) — cleanup is never bound to a signal alone ──
 grep -qE "^[[:space:]]*trap 'exit 1' HUP INT TERM" "$RUNNER" || fail "R4: run-tests.sh has no trap 'exit 1' HUP INT TERM"
 ! grep -qE "^[[:space:]]*trap '[^']*release_run_lock[^']*' [A-Z ]*(HUP|INT|TERM)" "$RUNNER" \

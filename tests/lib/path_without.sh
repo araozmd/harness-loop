@@ -10,11 +10,14 @@
 # /usr/bin goes, awk and sed with it, and the suite fails its own sandbox setup on a box
 # that did nothing wrong.
 #
-# Needs python3 on the current PATH (a hard prerequisite of the harness).
+# Needs python3 (a hard prerequisite of the harness). It is resolved when this file is
+# SOURCED, so a caller may narrow PATH for the call (PATH=/usr/bin:/bin path_without ...)
+# on a host whose python3 lives elsewhere (Homebrew, pyenv).
+_PW_PY="$(command -v python3 2>/dev/null || echo python3)"
 
 path_without() {
   _pw_root="$1"; shift
-  python3 - "$_pw_root" "$PATH" "$@" <<'PY'
+  "$_PW_PY" - "$_pw_root" "$PATH" "$@" <<'PY'
 import os, sys
 root, path, names = sys.argv[1], sys.argv[2], set(sys.argv[3:])
 out = []
