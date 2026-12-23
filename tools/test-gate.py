@@ -661,7 +661,9 @@ def child_target(name, command, focused):
     if not command:
         raise ValueError("the manifest test_command for %s is empty; set it in "
                          "umbrella.manifest.yaml" % name)
-    return command, focused
+    # The full command is the child's own too: a full child run records its last green
+    # under that command, and the focused lookup must use the same identity.
+    return command, focused, entry.get("test_command", "")
 
 
 def main(argv):
@@ -709,19 +711,20 @@ def main(argv):
 
     if child:
         try:
-            command, focused = child_target(child, command, focused)
+            command, focused, child_full = child_target(child, command, focused)
         except ValueError as err:
             say(str(err))
             return 2
     try:
         if child:
-            pass
+            full_command = child_full
         elif focused and not command:
             command = verification_value("focused_test_command")
             if not command:
                 say("no verification.focused_test_command; running the full gate instead")
                 focused = False
-        full_command = verification_value("test_command")
+        if not child:
+            full_command = verification_value("test_command")
         command = command or full_command
     except ValueError as err:
         say("cannot read %s; fix harness.config.yaml" % err)
