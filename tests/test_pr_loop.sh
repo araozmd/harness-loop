@@ -873,6 +873,8 @@ mk_stub_payload() {
       # current trigger comment id, so this is round-scoped without a timestamp.
       printf '[{"content":"eyes","user":{"login":"chatgpt-codex-connector[bot]"}}]\n' \
         > "$_d/reactions.json" ;;
+    human-reacted)
+      printf '[{"content":"eyes","user":{"login":"some-human"}}]\n' > "$_d/reactions.json" ;;
     fresh-comment)
       printf '[[{"id":21,"user":{"login":"chatgpt-codex-connector[bot]"},"created_at":"2025-12-01T00:00:00Z","body":"Round 1: found 2 issues"},{"id":22,"user":{"login":"chatgpt-codex-connector[bot]"},"created_at":"2026-02-01T00:00:00Z","body":"Working on it"}]]\n' \
         > "$_d/issue-comments.page.json" ;;
@@ -1147,6 +1149,11 @@ test_codex_retrigger_once() {                         # E99-F200
   _rc="$(run_wait wrt7 stale-round-reacted ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=3 \
          HARNESS_FIRST_RESPONSE=0 HARNESS_RETRIGGER_AFTER=1)"
   [ ! -e "$T/wrt7/stub/posts.log" ] || fail "F200: the watcher re-posted although Codex had reacted"
+  # (f) a HUMAN reaction is not Codex activity: the re-post must still fire (once)
+  _rc="$(run_wait wrt8 human-reacted ok HARNESS_POLL_INTERVAL=1 HARNESS_POLL_CEILING=4 \
+         HARNESS_FIRST_RESPONSE=0 HARNESS_RETRIGGER_AFTER=1)"
+  [ "$(wc -l <"$T/wrt8/stub/posts.log" 2>/dev/null || echo 0)" -eq 1 ] \
+    || fail "F200: a human reaction suppressed the re-post (rc $_rc)"
   pass "F200 a silent Codex gets one re-post of @codex review, never two, never in a dry run"
 }
 

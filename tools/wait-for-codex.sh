@@ -244,7 +244,8 @@ wfc_evaluate() {
 }
 
 # wfc_bot_seen <round-dir> <trigger-ts> — exit 0 when Codex activity for THIS ROUND is
-# visible: any reaction on the trigger comment (Codex adds 👀 on pickup), any bot issue
+# visible: any Codex-bot reaction on the trigger comment (Codex adds 👀 on pickup; a human's
+# reaction is NOT Codex activity and must not disarm the probe or the re-trigger), any bot issue
 # comment or bot review created at/after the trigger. This is deliberately broader than
 # the resolution conditions — it answers "did the app respond at all", not "did it
 # finish" (R32).
@@ -259,12 +260,13 @@ wfc_evaluate() {
 #
 # reactions.json needs NO timestamp filter: it is fetched per poll from THIS round's
 # trigger comment id (`issues/comments/$TRIGGER_COMMENT_ID/reactions`), so it is already
-# round-scoped by construction — a reaction there can only have been left in response to
-# the current `@codex review`.
+# round-scoped by construction; it IS filtered by author (exact bot login, never a prefix).
 wfc_bot_seen() {
   _bs_dir="$1"; _bs_since="${2:-}"
   if [ -f "$_bs_dir/reactions.json" ]; then
-    _bs_n="$(jq '[ .[]? ] | length' "$_bs_dir/reactions.json" 2>/dev/null || echo 0)"
+    _bs_n="$(jq --arg bot "$WFC_BOT" --arg botr "$WFC_BOT_REST" \
+      '[ .[]? | select((.user.login // "") == $bot or (.user.login // "") == $botr) ] | length' \
+      "$_bs_dir/reactions.json" 2>/dev/null || echo 0)"
     [ "$(wfc_count "$_bs_n")" -gt 0 ] && return 0
   fi
   if [ -f "$_bs_dir/issue-comments.json" ]; then
