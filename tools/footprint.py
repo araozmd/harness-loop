@@ -263,8 +263,11 @@ def findings_for_changes(name_status, patch):
     return out
 
 
-def message_findings(text, what="commit message"):
-    body = "\n".join(l for l in text.splitlines() if not l.startswith("#"))
+def message_findings(text, what="commit message", strip_comments=False):
+    """Scan message text. `strip_comments` drops git's `#` template comment lines; set it
+    only for a raw commit-msg file -- PR/issue bodies use `#` for Markdown headings."""
+    body = "\n".join(l for l in text.splitlines()
+                     if not (strip_comments and l.startswith("#")))
     hit = first_hit(body, TEXT_MARKERS)
     return ["%s carries %r" % (what, hit)] if hit else []
 
@@ -301,7 +304,7 @@ def hook_commit_msg(msgfile, harness_dir=HARNESS_DIR):
     if no_longer_none(harness_dir, repo):
         return 0
     with open(msgfile, errors="surrogateescape") as fh:
-        findings = message_findings(fh.read())
+        findings = message_findings(fh.read(), strip_comments=True)
     ns = git(repo, "diff", "--cached", "--name-status", "-M").stdout
     patch = git(repo, "diff", "--cached", "-U0", "--no-color", "-M").stdout
     findings += findings_for_changes(ns, patch)

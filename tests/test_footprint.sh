@@ -83,6 +83,9 @@ cm -m "Update the harness gate"; rc=$?
 check "commit-msg refuses harness wording" '[ "$rc" != 0 ]'
 cm -m "Add a file"; rc=$?
 check "commit-msg passes a plain message" '[ "$rc" = 0 ]'
+printf 'Add a file\n\n# E03-F01 template comment\n' > "$T/cmsg.txt"
+(cd "$A" && python3 "$FP" --harness "$U/.harness" commit-msg "$T/cmsg.txt" >/dev/null 2>&1); rc=$?
+check "commit-msg ignores a marker in a # template comment line" '[ "$rc" = 0 ]'
 mkdir -p "$A/.harness"; echo x > "$A/.harness/x"; git -C "$A" add -f .harness/x
 cm -m "Add x"; rc=$?
 check "commit-msg refuses a staged harness path" '[ "$rc" != 0 ]'
@@ -157,6 +160,8 @@ hook "$(ev "$U" 'cd api && gh pr create --title "Add a" --body "Implements E03-F
 check "claude-hook blocks gh PR text with a feature id (cd into the child)" '[ "$rc" = 2 ] && grep -q "E03-F01" "$T/hook.err"'
 hook "$(ev "$U" 'cd api && gh pr create --title "Add a" --body "Adds a."')"; rc=$?
 check "claude-hook allows plain PR text" '[ "$rc" = 0 ]'
+hook "$(ev "$U" 'cd api && gh pr create --title "Add a" --body "# E03-F01: harness implementation"')"; rc=$?
+check "claude-hook blocks a Markdown heading marker in PR text" '[ "$rc" = 2 ]'
 printf 'Ran the harness gate.\n' > "$T/body.md"
 hook "$(ev "$A" "gh pr create --title x --body-file $T/body.md")"; rc=$?
 check "claude-hook reads --body-file" '[ "$rc" = 2 ]'
@@ -197,6 +202,8 @@ printf 'Fixes the login timeout.\n' | python3 "$FP" check-text; rc=$?
 check "check-text passes plain text" '[ "$rc" = 0 ]'
 printf 'Slice E03-F01@api\n' | python3 "$FP" check-text 2>/dev/null; rc=$?
 check "check-text flags a slice id" '[ "$rc" = 1 ]'
+printf '# E03-F01: harness implementation\n' | python3 "$FP" check-text 2>/dev/null; rc=$?
+check "check-text flags a marker in a Markdown heading" '[ "$rc" = 1 ]'
 
 # ── audit (init.sh) ──────────────────────────────────────────────────────────────────
 rm -f "$A/.git/hooks/pre-push"
