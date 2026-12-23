@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_install.sh — the harness's own product tests.
 # Exercises harness-install.sh end to end: fresh install layout, idempotent
 # upgrade, project-file preservation, entrypoint merge, and that the installed

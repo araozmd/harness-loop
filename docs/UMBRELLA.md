@@ -77,6 +77,21 @@ The manifest's `test_command` and `delegate_cmd` per entry, and the coordinator'
 `integration_command`, are filled in during bootstrap. The coordinator reads each entry's
 `path:` relative to the directory holding the manifest.
 
+## Repos other people own
+
+Some children belong to someone else: an employer's services, a client's repo. Mark them
+`footprint: none` in `umbrella.manifest.yaml` and nothing of the harness goes into them.
+Their board, specs and test commands stay in the umbrella, agents work in them from the
+umbrella, and commits, branches and PRs read like anyone's. New children get `none` by
+default (`--footprint=installed` changes that); a child that already holds an install stays
+`installed` until you remove it with `python3 .harness/tools/footprint.py detach <child>`,
+which makes a plain local commit and never pushes.
+
+Rules alone get forgotten, so local git hooks in the child (never committed) and a Claude
+Code hook in the umbrella refuse feature ids, harness files and harness wording, and the
+Codex PR loop will not run there. If you leave, delete the umbrella: the hooks then do
+nothing. Details: [Invisible children](agents/UMBRELLA.md#invisible-children-footprint-none-v01180).
+
 ## Thin children and full copies
 
 A child can carry a full copy of the harness body or a thin one. The line between the two is
@@ -180,6 +195,7 @@ guide.
 
 - [Opt-in switch](agents/UMBRELLA.md#opt-in-switch-single-repo-stays-inert) — what engages umbrella mode.
 - [Installing the umbrella](agents/UMBRELLA.md#installing-the-umbrella-cascade) — the cascade and the landing audit's exit table.
+- [Invisible children](agents/UMBRELLA.md#invisible-children-footprint-none-v01180) — `footprint: none`, the guards and `detach`.
 - [The thin child](agents/UMBRELLA.md#the-thin-child-v0540) — the tier table and standalone entry.
 - [Migrating an existing child](agents/UMBRELLA.md#migrating-an-existing-child---thin) — the pristine rule and the all-or-nothing refusal.
 - [`--standalone`](agents/UMBRELLA.md#--standalone--the-way-back) — the way back to a full copy.
