@@ -447,7 +447,7 @@ def ensure_hooks(child, harness_dir, child_name=""):
 
 
 GLUE = re.compile(r"^(\.claude/(agents|commands)/[^/]+\.md|\.opencode/(command|agent)/[^/]+\.md|"
-                  r"\.agents/(skills|rules|workflows)/.+|\.codex/agents/.+|\.pi/(prompts|agents)/.+|"
+                  r"\.agents/(skills|rules|workflows|agents)/.+|\.codex/agents/.+|\.pi/(prompts|agents)/.+|"
                   r"opencode\.json)$")
 
 
@@ -569,7 +569,7 @@ def clean_leftovers(child):
             removed.append(doc + " (harness block)")
     # drop now-empty directories the harness made
     for top in (".harness", ".claude/agents", ".claude/commands", ".claude", ".opencode",
-                ".agents/skills", ".agents", ".pi/prompts", ".pi/agents", ".pi"):
+                ".agents/skills", ".agents/agents", ".agents", ".pi/prompts", ".pi/agents", ".pi"):
         full = os.path.join(child, top)
         for dirpath, _dirs, _files in os.walk(full, topdown=False):
             try:

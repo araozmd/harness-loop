@@ -305,10 +305,12 @@ mkdir -p "$L/.pi/prompts" "$L/.pi/agents"
 echo 'Read `.harness/skills/sdd-next/SKILL.md`.' > "$L/.pi/prompts/sdd-next.md"
 echo 'Read `.harness/agents/builder.md`.' > "$L/.pi/agents/builder.md"
 echo 'my own pi agent' > "$L/.pi/agents/mine.md"
+mkdir -p "$L/.agents/agents"; echo 'Read `.harness/agents/builder.md`.' > "$L/.agents/agents/builder.md"
 echo '{"provider":{"mine":{}},"instructions":[".harness/AGENTS.md"]}' > "$L/opencode.json"
 printf '<!-- harness:begin -->\nx\n<!-- harness:end -->\n' > "$L/AGENTS.md"
 printf '  left:\n    path: ./left\n    footprint: none\n' >> "$U/umbrella.manifest.yaml"
 fp setup left >"$T/setup.log"
+check "setup removes legacy .agents/agents role files" '[ ! -e "$L/.agents/agents/builder.md" ]'
 check "setup removes untracked harness body and glue" '[ ! -e "$L/.harness/agents/builder.md" ] && [ ! -e "$L/.claude/agents/builder.md" ] && [ ! -e "$L/.claude/commands/sdd-next.md" ]'
 check "setup removes untracked pi prompts and agents but keeps a look-alike" '[ ! -e "$L/.pi/prompts/sdd-next.md" ] && [ ! -e "$L/.pi/agents/builder.md" ] && [ -f "$L/.pi/agents/mine.md" ]'
 check "setup removes an untracked AGENTS.md that held only the block" '[ ! -e "$L/AGENTS.md" ]'
@@ -328,6 +330,7 @@ O="$U/old"; mkchild "$O"
 mkdir -p "$O/.harness/agents" "$O/.claude/agents" "$O/.claude/commands"
 echo body > "$O/.harness/agents/builder.md"
 echo 'Read `.harness/agents/builder.md`.' > "$O/.claude/agents/builder.md"
+mkdir -p "$O/.agents/agents"; echo 'Read `.harness/agents/builder.md`.' > "$O/.agents/agents/builder.md"
 echo 'Our deploy steps.' > "$O/.claude/commands/deploy.md"; echo 'x: 1' > "$O/sdd-tool.yaml"
 echo '{"provider":{"mine":{}},"instructions":[".harness/AGENTS.md"]}' > "$O/opencode.json"
 mkdir -p "$O/.harness/state"; echo '{"mine":1}' > "$O/.harness/state/tasks.json"
@@ -338,7 +341,7 @@ printf '  old:\n    path: ./old\n    footprint: none\n' >> "$U/umbrella.manifest
 fp setup old >"$T/setup.log"
 check "setup never touches a committed old install, and reports it" '[ -f "$O/.harness/agents/builder.md" ] && grep -q "committed harness file(s) from an old install" "$T/setup.log"'
 fp audit >"$T/audit.log"
-check "audit reports the committed old install (body, shim, board, AGENTS.md block)" 'grep -q "invisible child old: 5 committed harness file(s)" "$T/audit.log"'
+check "audit reports the committed old install (body, shim, board, AGENTS.md block)" 'grep -q "invisible child old: 6 committed harness file(s)" "$T/audit.log"'
 echo dirty >> "$O/AGENTS.md"
 fp detach old >/dev/null 2>&1; rc=$?
 check "detach refuses a dirty tree" '[ "$rc" = 1 ] && [ "$(git -C "$O" branch --show-current)" = main ]'
@@ -346,7 +349,7 @@ git -C "$O" checkout -q -- AGENTS.md
 fp detach old >"$T/detach.log" 2>&1; rc=$?
 check "detach exits 0" '[ "$rc" = 0 ]'
 check "detach works on a new local branch" '[ "$(git -C "$O" branch --show-current)" = remove-local-agent-config ]'
-check "detach removes the committed harness files" '[ -z "$(git -C "$O" ls-files .harness .claude/agents)" ]'
+check "detach removes the committed harness files" '[ -z "$(git -C "$O" ls-files .harness .claude/agents .agents/agents)" ]'
 check "detach keeps the repo's own files that only look similar" '[ "$(git -C "$O" ls-files .claude/commands/deploy.md sdd-tool.yaml | wc -l)" = 2 ]'
 check "detach saves a copy of opencode.json before removing it" 'grep -q mine "$U/.harness/detached/old/opencode.json"'
 check "detach copies the operator's own board to the umbrella first" 'grep -q mine "$U/.harness/detached/old/state/tasks.json"'
