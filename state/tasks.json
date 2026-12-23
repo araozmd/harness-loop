@@ -1748,7 +1748,14 @@
         {
           "id": "E99-F198",
           "title": "Make the full test gate green on machines with pi/gh in /usr/bin and Python 3.14; fix a stale codex-native oracle",
-          "status": "in-review",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "96078071539fadfd5700a6f8f984bc82a8d78ac0",
+            "ref": "96078071539fadfd5700a6f8f984bc82a8d78ac0",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
