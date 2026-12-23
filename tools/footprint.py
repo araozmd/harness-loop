@@ -474,10 +474,12 @@ def clean_leftovers(child):
         return []
     # --others without --exclude-standard lists ignored files too: the harness made them all.
     r = git(child, "ls-files", "-z", "--others", "--", ".harness", ".claude", ".opencode",
-            ".agents", ".codex", "opencode.json")
+            ".agents", ".codex", ".pi/prompts", ".pi/agents", "opencode.json")
     paths = {p for p in r.stdout.split("\0") if p}
     removed = []
-    for p in sorted(paths):
+    stamp = ".harness/.harness-version"
+    # the stamp goes last: if a removal is interrupted, the next run still finds it and resumes
+    for p in sorted(paths, key=lambda q: (q == stamp, q)):
         if p.startswith(PROJECT_OWNED):
             continue  # specs, board, config: the operator's work, never ours to delete
         if p in MIXED:
@@ -508,7 +510,7 @@ def clean_leftovers(child):
             removed.append(doc + " (harness block)")
     # drop now-empty directories the harness made
     for top in (".harness", ".claude/agents", ".claude/commands", ".claude", ".opencode",
-                ".agents/skills", ".agents"):
+                ".agents/skills", ".agents", ".pi/prompts", ".pi/agents", ".pi"):
         full = os.path.join(child, top)
         for dirpath, _dirs, _files in os.walk(full, topdown=False):
             try:

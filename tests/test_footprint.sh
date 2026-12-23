@@ -238,11 +238,16 @@ echo '{}' > "$L/.harness/state/tasks.json"
 echo 'Read `.harness/agents/builder.md`.' > "$L/.claude/agents/builder.md"
 echo 'Run `.harness/init.sh` first.' > "$L/.claude/commands/sdd-next.md"
 echo mine > "$L/.claude/commands/deploy.md"
+mkdir -p "$L/.pi/prompts" "$L/.pi/agents"
+echo 'Read `.harness/skills/sdd-next/SKILL.md`.' > "$L/.pi/prompts/sdd-next.md"
+echo 'Read `.harness/agents/builder.md`.' > "$L/.pi/agents/builder.md"
+echo 'my own pi agent' > "$L/.pi/agents/mine.md"
 echo '{"provider":{"mine":{}},"instructions":[".harness/AGENTS.md"]}' > "$L/opencode.json"
 printf '<!-- harness:begin -->\nx\n<!-- harness:end -->\n' > "$L/AGENTS.md"
 printf '  left:\n    path: ./left\n    footprint: none\n' >> "$U/umbrella.manifest.yaml"
 fp setup left >"$T/setup.log"
 check "setup removes untracked harness body and glue" '[ ! -e "$L/.harness/agents/builder.md" ] && [ ! -e "$L/.claude/agents/builder.md" ] && [ ! -e "$L/.claude/commands/sdd-next.md" ]'
+check "setup removes untracked pi prompts and agents but keeps a look-alike" '[ ! -e "$L/.pi/prompts/sdd-next.md" ] && [ ! -e "$L/.pi/agents/builder.md" ] && [ -f "$L/.pi/agents/mine.md" ]'
 check "setup removes an untracked AGENTS.md that held only the block" '[ ! -e "$L/AGENTS.md" ]'
 check "setup keeps the operator's own board and says so" '[ -f "$L/.harness/state/tasks.json" ] && grep -q "kept 1 file(s) of your own work" "$T/setup.log"'
 check "setup keeps an opencode.json that holds operator settings" 'grep -q mine "$L/opencode.json" && grep -q "kept opencode.json" "$T/setup.log"'
