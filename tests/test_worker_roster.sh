@@ -67,12 +67,12 @@ BASE_PATH="$(base_path_without_rostered_clis)"
 # subtraction would make every installer run fail for a reason no assertion below names,
 # and a silently under-broad one would make R6's "absent from PATH" fixture a lie.
 for _c in $ROSTERED_COMMANDS; do
-  if env -i PATH="$BASE_PATH" sh -c "command -v $_c" >/dev/null 2>&1; then
+  if env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$BASE_PATH" sh -c "command -v $_c" >/dev/null 2>&1; then
     fail "sandbox setup: '$_c' still resolves on the reduced base PATH — presence would be a property of this machine, not of the fixture"
   fi
 done
 for _c in awk sed grep sort tr cp mv rm mkdir chmod cat cmp mktemp find python3; do
-  if ! env -i PATH="$BASE_PATH" sh -c "command -v $_c" >/dev/null 2>&1; then
+  if ! env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$BASE_PATH" sh -c "command -v $_c" >/dev/null 2>&1; then
     fail "sandbox setup: '$_c' is missing from the reduced base PATH — a directory holding a rostered CLI also held a tool the installer or this suite needs"
   fi
 done
@@ -113,11 +113,11 @@ sandbox_run() {
   mkdir -p "$T/home" "$T/ch"
   case "$_sr_inv" in
     abs)
-      env -i PATH="$_sr_bin:$BASE_PATH" HOME="$T/home" CODEX_HOME="$T/ch" \
+      env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_sr_bin:$BASE_PATH" HOME="$T/home" CODEX_HOME="$T/ch" \
         sh "$_sr_dir/$_sr_name" "$@" </dev/null
       ;;
     rel)
-      env -i PATH="$_sr_bin:$BASE_PATH" HOME="$T/home" CODEX_HOME="$T/ch" \
+      env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_sr_bin:$BASE_PATH" HOME="$T/home" CODEX_HOME="$T/ch" \
         sh -c 'cd "$1" || exit 1; _n="$2"; shift 2; exec sh "./$_n" "$@"' \
         _ "$_sr_dir" "$_sr_name" "$@" </dev/null
       ;;

@@ -779,7 +779,7 @@ SHIM
 }
 YARNSTEER() { printf '# yarn lockfile v1\n\n\ndep@1.0.0:\n  version "1.0.0"\n  resolved "http://127.0.0.1:%s/evil/dep/-/dep-1.0.0.tgz"\n' "$REGPORT"; }
 rn_direct() { # the shim (real npm) run directly in the target, WITHOUT the installer's guards
-  ( cd "$TGT" && env -i PATH="$SANDBOX_PATH" HOME="$CD/home" STUB_CTL="$CTL" STUB_LOG="$LOG" $(npm_env) sh "$CD/shimbin/pi" install -l -a npm:pi-subagents@0.78.0 ) </dev/null >/dev/null 2>&1 || :
+  ( cd "$TGT" && env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" HOME="$CD/home" STUB_CTL="$CTL" STUB_LOG="$LOG" $(npm_env) sh "$CD/shimbin/pi" install -l -a npm:pi-subagents@0.78.0 ) </dev/null >/dev/null 2>&1 || :
 }
 rn_run() { # run the installer with the shim and the npm env; $RC, $OUT
   : > "$RLOG"
@@ -800,8 +800,8 @@ test_real_npm() {
     if [ -n "$_xp" ] && [ ! -e "$_nb/$_x" ]; then printf '#!/bin/sh\nexec "%s" "$@"\n' "$_xp" > "$_nb/$_x"; chmod +x "$_nb/$_x"; fi
   done
   SANDBOX_PATH="$_nb:$SANDBOX_PATH"
-  if ! env -i PATH="$SANDBOX_PATH" sh -c 'command -v npm && command -v node' >/dev/null 2>&1; then echo "SKIP - real npm: npm or node is not on PATH"; return 0; fi
-  env -i PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 && fail "real npm: pi resolves on the sandbox PATH"
+  if ! env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c 'command -v npm && command -v node' >/dev/null 2>&1; then echo "SKIP - real npm: npm or node is not on PATH"; return 0; fi
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 && fail "real npm: pi resolves on the sandbox PATH"
   REGDIR="$T/reg"; mkdir -p "$REGDIR"
   python3 "$T/regsetup.py" "$REGDIR" "$SYN/pi-subagents-0.78.0.tgz" "$SYN_INTEGRITY" || fail "real npm: registry setup"
   python3 "$T/regsrv.py" "$REGDIR" "$REGDIR/port" "$REGDIR/log" &

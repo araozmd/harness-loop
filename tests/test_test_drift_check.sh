@@ -1907,7 +1907,7 @@ pass "FS8_reverted_feature_file_stays_in_scope"
 TGT="$T/target"; mkdir -p "$TGT" "$T/home" "$T/ch"
 git -C "$TGT" init -q
 git -C "$TGT" config user.email t@example.com; git -C "$TGT" config user.name T
-env -i PATH="$PATH" HOME="$T/home" CODEX_HOME="$T/ch" sh "$ROOT/harness-install.sh" --agents=claude "$TGT" >/dev/null 2>&1 \
+env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$PATH" HOME="$T/home" CODEX_HOME="$T/ch" sh "$ROOT/harness-install.sh" --agents=claude "$TGT" >/dev/null 2>&1 \
   || fail "R12a: the sandboxed installer run failed"
 [ -x "$TGT/.harness/tools/test-drift-check.sh" ] || fail "R12a: tools/test-drift-check.sh not installed executable"
 git -C "$TGT" checkout -q -b main 2>/dev/null || true

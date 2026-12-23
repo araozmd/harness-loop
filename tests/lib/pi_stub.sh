@@ -23,10 +23,10 @@ pass() { echo "ok - $1"; }
 # on a machine with pi in /usr/bin, dropping it took awk and sed along (E99-F198).
 . "$SRC/tests/lib/path_without.sh"
 SANDBOX_PATH="$(path_without "$T" pi)"
-env -i PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 \
+env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c 'command -v pi' >/dev/null 2>&1 \
   && fail "sandbox setup: 'pi' still resolves on the sandbox PATH"
 for _c in awk sed grep sort tr cp mv rm mkdir cat cmp mktemp find python3 git readlink cksum ln xargs head wc date; do
-  env -i PATH="$SANDBOX_PATH" sh -c "command -v $_c" >/dev/null 2>&1 \
+  env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$SANDBOX_PATH" sh -c "command -v $_c" >/dev/null 2>&1 \
     || fail "sandbox setup: '$_c' is missing from the sandbox PATH"
 done
 
@@ -49,7 +49,7 @@ for p in sys.argv[2].split(":"):
         if os.path.isfile(src) and os.access(src, os.X_OK):
             os.symlink(src, dst)
 PYMIRROR
-env -i PATH="$NOPY" sh -c 'command -v python3' >/dev/null 2>&1 && fail "setup: python3 still resolves on the no-python PATH"
+env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$NOPY" sh -c 'command -v python3' >/dev/null 2>&1 && fail "setup: python3 still resolves on the no-python PATH"
 
 # ── the synthetic pi-subagents package (E35-F05 fixture installer, step 1-2) ────────────────
 # The real constants describe the real 2.4 MB tarball, which no test may fetch. So the suites
@@ -321,9 +321,9 @@ inst() {
   agsnap "$CD/home/.pi/agent" > "$CD/snap.0" 2>&1
   RC=0
   case "$_i_in" in
-    null)   env -i PATH="$_i_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_i_stub $_i_env sh "$INST" "$@" </dev/null >"$OUT" 2>"$ERR" & ;;
-    closed) env -i PATH="$_i_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_i_stub $_i_env sh "$INST" "$@" <&- >"$OUT" 2>"$ERR" & ;;
-    yes)    { yes | env -i PATH="$_i_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_i_stub $_i_env sh "$INST" "$@" >"$OUT" 2>"$ERR"; } & ;;
+    null)   env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_i_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_i_stub $_i_env sh "$INST" "$@" </dev/null >"$OUT" 2>"$ERR" & ;;
+    closed) env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_i_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_i_stub $_i_env sh "$INST" "$@" <&- >"$OUT" 2>"$ERR" & ;;
+    yes)    { yes | env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_i_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_i_stub $_i_env sh "$INST" "$@" >"$OUT" 2>"$ERR"; } & ;;
     *) fail "inst: bad stdin spec $_i_in" ;;
   esac
   _i_p=$!
@@ -352,7 +352,7 @@ pty_inst() {
   if [ "$_p_ctl" != - ]; then _p_path="$STUBDIR:$SBPATH"; _p_stub="STUB_CTL=$_p_ctl STUB_LOG=$LOG"; fi
   agsnap "$CD/home/.pi/agent" > "$CD/snap.0" 2>&1
   python3 "$T/ptyrun.py" "$_p_mode" "$_p_typed" "$CD/pty" -- \
-    env -i PATH="$_p_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_p_stub $_p_env sh "$INST" "$@" \
+    env -i TMPDIR="${TMPDIR:-/tmp}" PATH="$_p_path" HOME="$CD/home" CODEX_HOME="$CD/ch" $_p_stub $_p_env sh "$INST" "$@" \
     || fail "${CELL:-cell}: pty runner failed"
   RC="$(cat "$CD/pty.rc")"
   cat "$CD/pty.out" "$CD/pty.tty" | tr -d '\r' > "$OUT"; tr -d '\r' < "$CD/pty.err" > "$ERR"

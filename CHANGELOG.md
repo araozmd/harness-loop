@@ -13,6 +13,17 @@ All notable changes to the harness body are recorded here. Versions follow
   posts one fresh `@codex review`, records its id in `retrigger-id.txt`, and keeps polling.
   Never twice, never under `HARNESS_DRY_RUN=1`. A 👍 on either comment reads as clean.
 - Exit 5 now means silent before and after the re-post.
+## [0.121.0] — 2026-12-23
+
+### Fixed — test runs leave nothing in /tmp (E99-F199)
+- **A private TMPDIR per suite.** `tools/run-tests.sh` gives each suite its own TMPDIR under
+  its work folder and removes it when the suite ends, read-only leftovers included. Suites
+  that forgot to clean a `mktemp` file or folder left ~300 of them in /tmp per full run.
+- **`env -i` keeps TMPDIR.** Suites that run a tool under `env -i` dropped TMPDIR, so the
+  tool wrote to /tmp anyway (the pi preflight keeps its failed-install log on purpose).
+  Every such call now passes TMPDIR on.
+- `test_suite_hygiene.sh` checks both: a suite that leaks on purpose `[suite_tmpdir]`, and
+  no `env -i` without TMPDIR `[env_i_tmpdir]`.
 
 ## [0.120.0] — 2026-12-23
 

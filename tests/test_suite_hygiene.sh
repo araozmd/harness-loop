@@ -22,7 +22,7 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 RUNNER="$ROOT/tools/run-tests.sh"
 T="$(mktemp -d 2>/dev/null || mktemp -d -t harness-hyg)"
-trap 'rm -rf "$T"' EXIT
+trap 'chmod -R u+rwx "$T" 2>/dev/null; rm -rf "$T"' EXIT
 trap 'exit 1' HUP INT TERM
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
@@ -103,5 +103,38 @@ grep -qE "^[[:space:]]*trap 'exit 1' HUP INT TERM" "$RUNNER" || fail "R4: run-te
 ! grep -qE "^[[:space:]]*trap '[^']*release_run_lock[^']*' [A-Z ]*(HUP|INT|TERM)" "$RUNNER" \
   || fail "R4: run-tests.sh binds release_run_lock to a signal without exiting (the run would resume unlocked)"
 pass "R4 signals exit non-zero into the EXIT cleanup; the lock is never released while the run continues [signal_exit]"
+
+
+# E99-F199: each suite runs with a private TMPDIR that the runner removes when it ends, so a
+# suite that forgets to clean a mktemp file or folder (even a read-only one) leaves nothing.
+mkdir -p "$T/tmp4"
+cat >"$T/leaky_suite.sh" <<'SUITE'
+#!/bin/sh
+printf '%s\n' "${TMPDIR:-}" >"$LEAK_REPORT"
+mktemp >/dev/null
+d="$(mktemp -d)"; mkdir "$d/ro"; : >"$d/ro/f"; chmod 500 "$d/ro"
+SUITE
+_rc=0
+env -u HARNESS_RUN_TESTS_NESTED -u HARNESS_TEST_SLOT TMPDIR="$T/tmp4" LEAK_REPORT="$T/leak.txt" \
+  sh "$RUNNER" --jobs 1 "$T/leaky_suite.sh" >/dev/null 2>"$T/e4.txt" || _rc=$?
+[ "$_rc" -eq 0 ] || { cat "$T/e4.txt" >&2; fail "F199: the leaky fixture suite failed (rc $_rc)"; }
+_seen="$(cat "$T/leak.txt")"
+case "$_seen" in "$T/tmp4"/?*) : ;; *) fail "F199: the suite did not get a private TMPDIR under the runner's (got '$_seen')" ;; esac
+[ ! -e "$_seen" ] || fail "F199: the suite's private TMPDIR survived the run: $_seen"
+_left="$(ls -A "$T/tmp4")"
+[ -z "$_left" ] || fail "F199: the run left files in TMPDIR: $_left"
+pass "each suite gets a private TMPDIR the runner removes, leaks included [suite_tmpdir]"
+
+# E99-F199: `env -i` drops TMPDIR, so a tool run under it writes to /tmp and the runner's
+# private TMPDIR cannot collect what it leaves. Every `env -i` in a suite passes TMPDIR on.
+_bad=""
+for f in "$ROOT"/tests/*.sh "$ROOT"/tests/lib/*.sh; do
+  [ -f "$f" ] || continue
+  case "$f" in */test_suite_hygiene.sh) continue ;; esac
+  _hits="$(grep -n '^[^#]*env -i ' "$f" | grep -v 'TMPDIR=' | grep -v "grep -[a-zA-Z]* '[^']*env -i" || :)"
+  [ -z "$_hits" ] || _bad="$_bad ${f#$ROOT/}:$(printf '%s\n' "$_hits" | cut -d: -f1 | tr '\n' ',')"
+done
+[ -z "$_bad" ] || fail "F199: env -i without TMPDIR (pass TMPDIR=\"\${TMPDIR:-/tmp}\"):$_bad"
+pass "every env -i in the suites passes TMPDIR on [env_i_tmpdir]"
 
 echo "ALL PASSED (test_suite_hygiene.sh)"
