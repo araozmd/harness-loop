@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_promote.sh — test contract for E28-F03 (installer promotion to an umbrella
 # coordinator). Zero-dependency POSIX sh, matching tests/test_cascade.sh's house style
 # (self-cleaning mktemp tree, fail/pass helpers, env sandbox). Covers R1 (docs+static),

@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_init_drift_guard.sh — behavioral verification for E24-F01 (init.sh drift guard:
 # refuse to run on an unlanded harness).
 #

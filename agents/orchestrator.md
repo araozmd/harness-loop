@@ -855,6 +855,29 @@ When the selected feature has `slices[]`, drive it slice by slice:
    child repo's own SDD loop (in-session Builder or external executor) owns the code,
    PR, and review.
 
+   **Invisible children (`footprint: none` in the manifest entry).** The child holds no
+   harness and must never show one: other people own it. `python3 tools/footprint.py
+   list` prints each child's footprint. For a `none` child, the in-session dispatch above
+   changes in four places, and nothing else does:
+   - **No child state.** Skip "Seed child state": the child has no TaskStore. The
+     umbrella slice's own `in-progress` status is the Builder's Loop A precondition, and
+     the slice's `.tasks`/`.tests` stay in the umbrella feature dir
+     (`<feature dir>/slices/<repo>/`), never in the child.
+   - **Tests from the manifest.** The Builder and Reviewer run, from the umbrella,
+     `python3 tools/test-gate.py --child <repo>` (add `--focused` where they would). It
+     reads the entry's `test_command` (and optional `focused_test_command`), so the child
+     needs no config. Run from inside a worktree of the child, it tests that worktree. Put
+     child worktrees outside the child directory.
+   - **Plain git and PR text.** Branch names, commit messages and PR titles and bodies read
+     like any engineer's: no feature or slice ids, no harness, SDD, board, agent-role or
+     loop wording, and no labels. Never pass `--no-verify`. The child's local guard hooks
+     and the Claude Code hook refuse these deterministically; when one refuses, reword,
+     never work around it. Before opening the PR, run `python3 tools/footprint.py
+     check-text <body file>` on the PR text.
+   - **No PR loop.** Do not run `/sdd-pr-loop` (its comments and labels are visible).
+     Open the PR, persist its URL into the slice `pr`, and hand back: the child's own
+     people review it in their normal way.
+
    **Telemetry (best-effort).** Each dispatched slice gets a `slice-dispatch` phase
    record carrying the slice id in its `slice` field (`phase:"slice-dispatch"`), with
    `start`/`end`/`duration_s` spanning the dispatch — appended like any other phase

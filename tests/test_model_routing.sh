@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_model_routing.sh — E17-F01 per-role model selection.
 #
 # Covers R4–R23 and R26: tier resolution, `inherit` ⇒ key omission, the built-in

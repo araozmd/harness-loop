@@ -333,6 +333,12 @@ for r, p in missing:
 PY
   fi
   echo "ℹ️  umbrella mode: manifest present ($UMBRELLA_MANIFEST)"
+  # E99-F196: children marked `footprint: none` must show no harness. The audit re-installs
+  # their local guard hooks when missing or stale, and reports a committed old install,
+  # leftovers, and hooks it may not install. Never fatal.
+  if command -v python3 >/dev/null 2>&1 && [ -f tools/footprint.py ]; then
+    python3 tools/footprint.py audit || true
+  fi
 fi
 
 # 2b2. Update check (E38-F01). A COURTESY NOTICE, not a gate: an installed target is told
