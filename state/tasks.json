@@ -1796,7 +1796,14 @@
         {
           "id": "E99-F200",
           "title": "Watcher re-posts @codex review once when Codex stays silent",
-          "status": "in-review",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "9c0fec161965fe9375ae43f85d02b905a24bc095",
+            "ref": "9c0fec161965fe9375ae43f85d02b905a24bc095",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
