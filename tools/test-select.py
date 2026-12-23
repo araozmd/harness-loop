@@ -19,7 +19,8 @@ diff changed. So, per changed file:
   plumbing    tests/lib, tests/fixtures, the dash allowlist, run-tests.sh ⇒ every suite.
 
 Picking too much is safe; picking too little delays a failure to the full gate, which
-still runs on the tree a Reviewer approves, and to CI. So every fallback picks more.
+still runs on the tree a Reviewer approves (this repository has no CI test run, so that
+gate is the only full run). So every fallback picks more.
 
 Usage:
   test-select.py [--base REF] [--explain] [FILE...]   suites, one per line (stdout)
