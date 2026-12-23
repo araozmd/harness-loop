@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_models_cascade.sh — E27-F01 umbrella `models:` cascade.
 #
 # Covers R1–R7 of E27-F01: a child config key that resolves to `inherit` (or is absent)

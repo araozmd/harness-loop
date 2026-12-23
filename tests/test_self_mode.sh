@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_self_mode.sh — E26-F01 `--self`: the source repo's glue is installer-generated.
 #
 # Covers R1 (source-layout regeneration + arg guards), R2 (reconciliation sentinels),

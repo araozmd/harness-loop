@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_update_check.sh — behavioral verification for E38-F01 (init.sh update check +
 # consented upgrade with custom-config preservation).
 #

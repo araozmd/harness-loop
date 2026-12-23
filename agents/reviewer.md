@@ -20,6 +20,10 @@ saying "it works" means nothing until you prove it. AI-generated code is often
      a reason to doubt the environment (dependencies changed outside git, a flaky suite).
      Exit 5 means no test slot freed up on this machine: report it, never approve without
      a green gate.
+   - **Umbrella child marked `footprint: none`:** run the gate from the umbrella as
+     `test-gate.py --child <repo>` (commands come from the manifest), and also reject when
+     `python3 tools/footprint.py check-text` flags the PR text or the branch's commits show
+     any harness id or wording (see "Invisible children" in `agents/orchestrator.md`).
    - **Ask what the green is a statement ABOUT.** A suite is run by *some* interpreter,
      against *some* host state, and a pass is a claim about that pairing — not about the
      code alone. `tools/run-tests.sh` therefore names the shell it used in its summary

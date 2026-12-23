@@ -4,7 +4,7 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
-## [0.120.0] — 2026-12-23
+## [0.119.0] — 2026-12-23
 
 ### Fixed — a full test gate that can go green (E99-F198)
 - **`tests/lib/path_without.sh`.** Suites that need a command absent (`pi`, a rostered CLI,
@@ -21,6 +21,28 @@ All notable changes to the harness body are recorded here. Versions follow
   the first non-empty list: under load opencode lists its built-ins first.
 - This repository runs no tests in CI: the local full gate is the only full run, and with
   these ten fixed it can go green and record a receipt.
+## [0.118.0] — 2026-12-22
+
+### Added — invisible umbrella children (E99-F196)
+- **`footprint: none | installed`** per entry in `umbrella.manifest.yaml`. A `none` child
+  gets nothing installed or committed: its board, specs, prompts and commands stay in the
+  umbrella and agents work in it from there. No key means `installed`, so existing
+  umbrellas are unchanged. New entries take `--footprint=`, `HARNESS_DEFAULT_FOOTPRINT`, or
+  `none`; a child that already holds an install stays `installed`.
+- **Deterministic guards (`tools/footprint.py`).** Local `commit-msg` and `pre-push` hooks
+  in each `none` child (never committed; inert once the umbrella is gone) refuse feature
+  ids, harness paths, markers and wording, and harness-style branch names; deletions pass.
+  A Claude Code `PreToolUse` hook in the umbrella refuses `--no-verify`, `commit -n`,
+  `core.hooksPath` overrides, `gh label`, and harness text in gh PR and issue titles and
+  bodies. The PR loop's preflight refuses a `none` child (exit 13). `init.sh` re-installs
+  missing or stale hooks and reports old installs and leftovers.
+- **Cleanup.** The cascade removes untracked harness files from a `none` child and keeps
+  any of the operator's own specs or board found there. A committed old install is only
+  reported; `footprint.py detach <child>` removes it on a local branch with a plain commit
+  and never pushes.
+- **`test-gate.py --child <repo>`** runs a child's tests with the manifest's
+  `test_command` (optional `focused_test_command`), in the child or the worktree it is run
+  from.
 
 ## [0.117.0] — 2026-12-22
 

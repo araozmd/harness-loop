@@ -35,6 +35,8 @@ Usage:
   test-gate.py [--fresh] [--focused] [--command CMD] [--base REF]   run the gate
   test-gate.py --profile [--refresh]                    print (and cache) the machine profile
   test-gate.py --status                                 show who holds the slots
+  --child NAME test umbrella child NAME with the commands in umbrella.manifest.yaml
+               (run from the umbrella; inside a worktree of the child it tests that worktree)
   --root DIR   test the tree at DIR (default: the tree this copy of the tool lives in;
                $HARNESS_DIR is never used, since workers point it at the primary checkout)
 
@@ -569,9 +571,40 @@ def ago(ts):
     return "%dm" % (s // 60) if s < 3600 else "%dh%02dm" % (s // 3600, s % 3600 // 60)
 
 
+def child_target(name, command, focused):
+    """Point the gate at umbrella child NAME (E99-F196): its commands live in the umbrella
+    manifest, since a `footprint: none` child holds no harness config. The tree tested is
+    the current directory when it is a worktree of that child, else the child's checkout."""
+    global PROJECT_ROOT
+    sys.path.insert(0, HERE)
+    import footprint
+    _mf, repos = footprint.load(HARNESS_DIR)
+    if name not in repos:
+        raise ValueError("no umbrella manifest entry %r" % name)
+    entry = repos[name]
+    root = entry["abs"]
+    here = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,
+                          text=True)
+    if here.returncode == 0 and footprint.common_dir(os.getcwd()) == footprint.common_dir(root):
+        root = here.stdout.strip()
+    PROJECT_ROOT = root
+    if not command:
+        if focused:
+            command = entry.get("focused_test_command", "")
+            if not command:
+                say("no focused_test_command for %s in the manifest; running the full gate"
+                    % name)
+                focused = False
+        command = command or entry.get("test_command", "")
+    if not command:
+        raise ValueError("the manifest test_command for %s is empty; set it in "
+                         "umbrella.manifest.yaml" % name)
+    return command, focused
+
+
 def main(argv):
     fresh = refresh = focused = False
-    command = base = None
+    command = base = child = None
     mode = "run"
     args = list(argv)
     while args:
@@ -588,6 +621,8 @@ def main(argv):
             mode = "status"
         elif a == "--root" and args:
             set_root(args.pop(0))
+        elif a == "--child" and args:
+            child = args.pop(0)
         elif a in ("--command", "--base") and args:
             if a == "--command":
                 command = args.pop(0)
@@ -610,8 +645,16 @@ def main(argv):
                  " (measured now)" if fresh_measure else ""))
         return 0
 
+    if child:
+        try:
+            command, focused = child_target(child, command, focused)
+        except ValueError as err:
+            say(str(err))
+            return 2
     try:
-        if focused and not command:
+        if child:
+            pass
+        elif focused and not command:
             command = verification_value("focused_test_command")
             if not command:
                 say("no verification.focused_test_command; running the full gate instead")

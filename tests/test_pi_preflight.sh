@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_pi_preflight.sh — E35-F04, the pi environment preflight + approval-gated pinned
 # pi-subagents install (harness-install.sh §6a-pi).
 #

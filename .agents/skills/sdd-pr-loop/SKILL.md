@@ -180,6 +180,7 @@ step can return (below):
 | `8` | Auth/tooling | `gh` missing, `gh` unauthenticated, or `jq` missing | Install/authenticate the missing tool, or accept manual review and set `pr_loop.enabled: false` |
 | `9` | Environment | Repo slug unresolvable | You are very likely in the **wrong directory** (e.g. an umbrella root instead of the child repo) — re-run from the repo `gh` can resolve |
 | `10` | Usage | PR not found, or found but not `OPEN` | Pass an existing, open PR number |
+| `13` | Invisible child | The repo is an umbrella child marked `footprint: none` | Do not run the loop there: its comments and labels are visible. Open the PR and hand it to the repo's own reviewers |
 
 These three used to be one shared code (`5`), the same number step 2's own diagnostic
 below uses for "the Codex GitHub App is most likely not installed" — so an environment

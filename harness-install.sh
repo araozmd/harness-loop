@@ -2,7 +2,7 @@
 # harness-install.sh — install or upgrade the agent harness into a target repo.
 #
 #   ./harness-install.sh [--agents=<csv>] [--builder-backend=<value>] [--pr-loop=<true|false>] [--with-opencode-parallel=<true|false>] [--pi-deps=<check|install|skip>] [--thin|--standalone] <target-repo-path>
-#   ./harness-install.sh --umbrella <umbrella-dir> [--shared-repo] [--recursive] [--thin] [--dry-run|--list]
+#   ./harness-install.sh --umbrella <umbrella-dir> [--footprint=<none|installed>] [--shared-repo] [--recursive] [--thin] [--dry-run|--list]
 #   ./harness-install.sh --umbrella <umbrella-dir> --from-manifest <file> [--shared-repo] [--dry-run]
 #   ./harness-install.sh --self          # regenerate the SOURCE repo's own glue (E26-F01)
 #
@@ -111,6 +111,15 @@
 #                 target's umbrella.root. Single-target only; rejected with --umbrella and
 #                 with --thin, before anything is written. It is not a permanent opt-out —
 #                 a later explicit --thin run converts the target again.
+#
+# Child footprint (E99-F196, umbrella mode only; the umbrella agent doc, "Invisible
+# children"): each manifest entry carries `footprint: none` or `footprint: installed`.
+# A `none` child gets NOTHING installed or committed: the cascade only writes its local guard
+# hooks (.git/hooks, never committed) and removes untracked harness leftovers. An entry with
+# no footprint key is `installed`, so existing umbrellas are unchanged. A NEW entry takes
+# --footprint=<value>, else HARNESS_DEFAULT_FOOTPRINT, else `none` — except a child that
+# already holds an install, which stays `installed` (its files are already visible; removing
+# them is an explicit `footprint.py detach`).
 #
 # Shared spec repository (--shared-repo, umbrella mode only, see docs/agents/UMBRELLA.md):
 # OPT-IN. After the cascade, make the umbrella ROOT its own git repo that tracks the
@@ -7906,6 +7915,7 @@ step can return (below):
 | `8` | Auth/tooling | `gh` missing, `gh` unauthenticated, or `jq` missing | Install/authenticate the missing tool, or accept manual review and set `pr_loop.enabled: false` |
 | `9` | Environment | Repo slug unresolvable | You are very likely in the **wrong directory** (e.g. an umbrella root instead of the child repo) — re-run from the repo `gh` can resolve |
 | `10` | Usage | PR not found, or found but not `OPEN` | Pass an existing, open PR number |
+| `13` | Invisible child | The repo is an umbrella child marked `footprint: none` | Do not run the loop there: its comments and labels are visible. Open the PR and hand it to the repo's own reviewers |
 
 These three used to be one shared code (`5`), the same number step 2's own diagnostic
 below uses for "the Codex GitHub App is most likely not installed" — so an environment
@@ -10541,7 +10551,7 @@ self_install() {
 #   bootstrap-filled test_command/delegate_cmd survives re-runs). New entries get a
 #   relative path and TODO placeholders. Two-space repo keys match init.sh's grammar.
 manifest_upsert() {
-  _mf="$1"; _name="$2"
+  _mf="$1"; _name="$2"; _fp="${3:-}"
   if [ ! -f "$_mf" ]; then
     printf 'repos:\n' > "$_mf"
   elif ! grep -Eq '^repos:[[:space:]]*$' "$_mf"; then
@@ -10563,7 +10573,10 @@ manifest_upsert() {
   fi
   # Build the entry as a single string with literal `\n` escapes — `awk -v` converts
   # them to newlines (a value with real newlines would error "newline in string").
-  _blk='  '"$_name"':\n    path: ./'"$_name"'\n    init: ./init.sh         # TODO: confirm child init\n    test_command: ""        # TODO: set during bootstrap\n    delegate_cmd: ""        # TODO: wire executor'
+  _blk='  '"$_name"':\n    path: ./'"$_name"
+  # E99-F196: a `none` child keeps nothing of the harness; its commands live HERE.
+  [ -z "$_fp" ] || _blk="$_blk"'\n    footprint: '"$_fp"'           # none: nothing installed in the child; installed: full child install'
+  _blk="$_blk"'\n    init: ./init.sh         # TODO: confirm child init\n    test_command: ""        # TODO: set during bootstrap\n    delegate_cmd: ""        # TODO: wire executor'
   # Insert the entry INSIDE the repos: mapping — immediately before the next top-level
   # key after `repos:` (a column-0, non-comment, non-blank line), or at EOF when
   # repos: is the last section. Appending blindly at EOF would otherwise nest the entry
@@ -10575,6 +10588,21 @@ manifest_upsert() {
     { print }
     END { if (in_repos && !inserted) print blk }
   ' "$_mf" > "$_mf.uptmp" && mv "$_mf.uptmp" "$_mf"
+}
+
+# manifest_footprint <manifest> <name> — print the entry's footprint (`installed` when the key
+# is absent), or nothing when the manifest has no such entry under repos:. (E99-F196)
+manifest_footprint() {
+  [ -f "$1" ] || return 0
+  awk -v n="$2" '
+    /^repos:[[:space:]]*(#.*)?$/ { r=1; next }
+    r && /^[^[:space:]#]/ { r=0 }
+    !r { next }
+    $0 ~ ("^  " n ":[[:space:]]*(#.*)?$") { e=1; found=1; next }
+    e && /^  [^[:space:]#]/ { e=0 }
+    e && /^    footprint:/ { v=$0; sub(/^    footprint:[[:space:]]*/, "", v); sub(/[[:space:]]*#.*$/, "", v); gsub(/["'"'"']/, "", v); fp=v }
+    END { if (found) print (fp == "" ? "installed" : fp) }
+  ' "$1"
 }
 
 # ── E28-F03: promotion helpers (draft manifest → live manifest) ─────────────────
@@ -10729,7 +10757,21 @@ promotion_read_manifest() {
   ' "$_prm"
 }
 
-# promotion_seed_manifest <live> <key> <path> <init> <test> <delegate> <scaffold>
+# draft_footprint <draft> <key> — the entry's own `footprint:` value, or nothing when the
+#   entry has no such key (unlike manifest_footprint, which reads "no key" as installed).
+draft_footprint() {
+  [ -f "$1" ] || return 0
+  awk -v n="$2" '
+    /^repos:[[:space:]]*(#.*)?$/ { r=1; next }
+    r && /^[^[:space:]#]/ { r=0 }
+    !r { next }
+    $0 ~ ("^  " n ":[[:space:]]*(#.*)?$") { e=1; next }
+    e && /^  [^[:space:]#]/ { e=0 }
+    e && /^    footprint:/ { v=$0; sub(/^    footprint:[[:space:]]*/, "", v); sub(/[[:space:]]*#.*$/, "", v); gsub(/["'"'"']/, "", v); print v; exit }
+  ' "$1"
+}
+
+# promotion_seed_manifest <live> <key> <path> <init> <test> <delegate> <scaffold> [footprint]
 #   Ensure the live manifest has a top-level `repos:` and insert the entry (with the
 #   REAL draft fields, not manifest_upsert's TODO placeholders) ONLY when the key is
 #   absent under `repos:`. Mirrors manifest_upsert's scoping: a same-named two-space key
@@ -10738,7 +10780,7 @@ promotion_read_manifest() {
 #   empty draft scalar `""` is treated as absent).
 promotion_seed_manifest() {
   _psm_live="$1"; _psm_key="$2"; _psm_path="$3"
-  _psm_init="$4"; _psm_test="$5"; _psm_delegate="$6"; _psm_scaffold="$7"
+  _psm_init="$4"; _psm_test="$5"; _psm_delegate="$6"; _psm_scaffold="$7"; _psm_fp="${8:-}"
   [ -n "$_psm_init" ] || _psm_init='./init.sh'
   [ -n "$_psm_test" ] || _psm_test='""'
   [ -n "$_psm_delegate" ] || _psm_delegate='""'
@@ -10764,6 +10806,7 @@ promotion_seed_manifest() {
     printf '    test_command: %s\n' "$_psm_test"
     printf '    delegate_cmd: %s\n' "$_psm_delegate"
     if [ -n "$_psm_scaffold" ]; then printf '    scaffold_cmd: %s\n' "$_psm_scaffold"; fi
+    if [ -n "$_psm_fp" ]; then printf '    footprint: %s\n' "$_psm_fp"; fi
   } > "$_psm_blk"
   if ! awk -v blkfile="$_psm_blk" '
        /^repos:[[:space:]]*$/ { print; in_repos=1; next }
@@ -10792,6 +10835,8 @@ FROM_MANIFEST=""
 RECURSIVE=0
 DRY_RUN=0
 SHARED_REPO=0
+FOOTPRINT_DEFAULT="${HARNESS_DEFAULT_FOOTPRINT:-none}"
+FOOTPRINT_FLAG=0
 POSITIONAL=""
 # E28-F01 round 9 (4042109214): which target of an umbrella cascade, if any, the
 # current install_one call is for. Empty in single-target (and --self) mode, so the
@@ -10949,6 +10994,12 @@ while [ "$#" -gt 0 ]; do
       STANDALONE=1
       shift
       ;;
+    --footprint=*)
+      # E99-F196: the footprint a NEW umbrella child gets (existing entries keep theirs).
+      FOOTPRINT_DEFAULT="${1#--footprint=}"
+      FOOTPRINT_FLAG=1
+      shift
+      ;;
     --shared-repo)
       # Opt-in: version-control the umbrella root (git init + ignore product children).
       # Umbrella mode only; validated below. See docs/agents/UMBRELLA.md "Shared spec repository".
@@ -11069,8 +11120,14 @@ if [ -n "$FROM_MANIFEST" ]; then
     || die "--from-manifest cannot combine with --standalone"
 fi
 
+case "$FOOTPRINT_DEFAULT" in
+  none|installed) : ;;
+  *) die "--footprint / HARNESS_DEFAULT_FOOTPRINT must be none or installed (got '$FOOTPRINT_DEFAULT')" ;;
+esac
+
 # ── single-target mode (no --umbrella): behave exactly as before ──────────────
 if [ -z "$UMBRELLA" ]; then
+  [ "$FOOTPRINT_FLAG" = 0 ] || die "--footprint is umbrella-mode only (use with --umbrella)"
   [ "$DRY_RUN" = 0 ] || die "--dry-run/--list is umbrella-mode only (use with --umbrella)"
   [ "$SHARED_REPO" = 0 ] || die "--shared-repo is umbrella-mode only (use with --umbrella)"
   [ -z "$FROM_MANIFEST" ] \
@@ -11237,7 +11294,18 @@ if [ "$DRY_RUN" = 1 ]; then
     if ! printf '%s' "$name" | grep -Eq '^[a-z0-9-]+$'; then
       echo "  skip  $name  (name must match ^[a-z0-9-]+\$)"; continue
     fi
-    echo "  would install + add manifest entry:  $name"
+    _dfp="$(manifest_footprint "$UMB/umbrella.manifest.yaml" "$name")"
+    if [ -z "$_dfp" ]; then
+      if [ -f "$child/.harness/.harness-version" ]; then _dfp=installed; else _dfp="$FOOTPRINT_DEFAULT"; fi
+      _dnew=" + add manifest entry"
+    else
+      _dnew=""
+    fi
+    if [ "$_dfp" = none ]; then
+      echo "  would add guard hooks only (footprint: none, nothing installed)$_dnew:  $name"
+    else
+      echo "  would install$_dnew:  $name"
+    fi
   done
   [ "$found_any" = 1 ] || echo "  (no git children found under $UMB at depth 1)"
   if [ "$SHARED_REPO" = 1 ]; then
@@ -11290,7 +11358,14 @@ PROM_APPLY
     # diverge unobserved).
     _ps_live="$(promotion_rebase_path "$_prom_draft_dir" "$UMB" "$_ps_key" "$_ps_path")" \
       || die "promotion: cannot re-base entry '$_ps_key' (internal inconsistency)"
-    promotion_seed_manifest "$UMB/umbrella.manifest.yaml" "$_ps_key" "$_ps_live" "$_ps_init" "$_ps_test" "$_ps_delegate" "$_ps_scaffold"
+    # E99-F196: a promoted child is new, so it takes the draft's own footprint, else the
+    # new-child default; a child that already holds an install stays installed. Without
+    # this the seeded entry had no key, read as installed, and got a full install.
+    _ps_fp="$(draft_footprint "$_prom_draft_dir/$(basename -- "$FROM_MANIFEST")" "$_ps_key")"
+    if [ -z "$_ps_fp" ]; then
+      if [ -f "$UMB/$_ps_key/.harness/.harness-version" ]; then _ps_fp=installed; else _ps_fp="$FOOTPRINT_DEFAULT"; fi
+    fi
+    promotion_seed_manifest "$UMB/umbrella.manifest.yaml" "$_ps_key" "$_ps_live" "$_ps_init" "$_ps_test" "$_ps_delegate" "$_ps_scaffold" "$_ps_fp"
   done <<PROM_SEED
 $_promotion_entries
 PROM_SEED
@@ -11347,6 +11422,7 @@ fi
 
 found_any=0
 INSTALLED_CHILDREN=""   # newline-separated names of children actually installed (for --shared-repo)
+INVISIBLE_CHILDREN=""   # E99-F196: footprint none — nothing installed, never audited for landing
 for child in "$UMB"/*/; do
   # the literal glob (no matches) yields the pattern itself — guard it.
   [ -d "$child" ] || continue
@@ -11377,6 +11453,30 @@ for child in "$UMB"/*/; do
     continue
   fi
   echo "── child: $name ──"
+  # E99-F196: the child's footprint. An existing entry keeps its own (no key = installed); a
+  # new one takes the default, unless the child already holds an install, which is already
+  # visible and is only ever removed by an explicit `footprint.py detach`.
+  _cfp="$(manifest_footprint "$MANIFEST" "$name")"
+  if [ -z "$_cfp" ]; then
+    if [ -f "$UMB/$name/.harness/.harness-version" ]; then _cfp=installed; else _cfp="$FOOTPRINT_DEFAULT"; fi
+    manifest_upsert "$MANIFEST" "$name" "$_cfp"
+  fi
+  case "$_cfp" in
+    none|installed) : ;;
+    *) die "umbrella manifest entry '$name' has footprint '$_cfp' — use none or installed" ;;
+  esac
+  if [ "$_cfp" = none ]; then
+    info "child '$name': footprint none — nothing installed or committed there; its commands live in $MANIFEST"
+    if command -v python3 >/dev/null 2>&1; then
+      python3 "$UMB/.harness/tools/footprint.py" setup "$name" \
+        || echo "⚠️  child '$name': footprint setup failed — run: python3 $UMB/.harness/tools/footprint.py setup $name"
+    else
+      echo "⚠️  child '$name': python3 not found — the local guard hooks were NOT installed"
+    fi
+    INVISIBLE_CHILDREN="$INVISIBLE_CHILDREN$name
+"
+    continue
+  fi
   # E24-F03 R1: tell the child where its umbrella is.
   #
   # DERIVED FROM THE PHYSICAL PATH, never hard-coded. A hard-coded `../../` is right only
@@ -11452,10 +11552,10 @@ if [ "$SHARED_REPO" = 1 ]; then
   # ONLY the children we actually installed into (discovered git repos) — never a blanket
   # rule that could swallow tracked harness/doc content. Append-only + idempotent.
   IGN="$UMB/.gitignore"
-  if [ -n "$INSTALLED_CHILDREN" ]; then
+  if [ -n "$INSTALLED_CHILDREN$INVISIBLE_CHILDREN" ]; then
     grep -qF '# Product repos (each its own git repo) — tracked separately' "$IGN" 2>/dev/null \
       || printf '\n# Product repos (each its own git repo) — tracked separately, NOT in this shared spec repo.\n' >> "$IGN"
-    printf '%s' "$INSTALLED_CHILDREN" | while IFS= read -r _c; do
+    printf '%s' "$INSTALLED_CHILDREN$INVISIBLE_CHILDREN" | while IFS= read -r _c; do
       [ -n "$_c" ] || continue
       _pat="/$_c/"
       grep -qxF "$_pat" "$IGN" 2>/dev/null || printf '%s\n' "$_pat" >> "$IGN"

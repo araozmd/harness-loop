@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 # test_feedback_config.sh — test contract for E32-F01 (`feedback:` config block + the
 # one-line install opt-out notice). Zero-dependency POSIX sh, matching the house style of
 # tests/test_install.sh (self-cleaning mktemp tree, fail/pass helpers, dash-clean).

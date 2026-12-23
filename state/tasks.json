@@ -1730,6 +1730,22 @@
           "spec_path": "specs/epics/E99-maintenance/F195-focused-rounds/"
         },
         {
+          "id": "E99-F196",
+          "title": "Invisible children: footprint: none in the umbrella manifest keeps employer repos free of harness files, with deterministic guards (git hooks, Claude hook, init audit) and an explicit --detach",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "398dfc48f5ab0581021e7c4f353677d78b02b437",
+            "ref": "398dfc48f5ab0581021e7c4f353677d78b02b437",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
+          "sdd": false,
+          "autonomous": true,
+          "depends_on": [],
+          "spec_path": "specs/epics/E99-maintenance/F196-invisible-children/"
+        },
+        {
           "id": "E99-F198",
           "title": "Make the full test gate green on machines with pi/gh in /usr/bin and Python 3.14; fix a stale codex-native oracle",
           "status": "in-progress",

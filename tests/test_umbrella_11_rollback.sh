@@ -1,4 +1,6 @@
 #!/bin/sh
+# E99-F196: these cases cover the full child install; new children default to footprint: none.
+HARNESS_DEFAULT_FOOTPRINT=installed; export HARNESS_DEFAULT_FOOTPRINT
 set -eu
 . "$(dirname "$0")/lib/umbrella/common.sh"
 . "$SRC/tests/lib/umbrella/audit.sh"
