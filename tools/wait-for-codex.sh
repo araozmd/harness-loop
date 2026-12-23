@@ -29,6 +29,10 @@
 #   HARNESS_POLL_CEILING    max seconds to wait before timeout        (default 900 = 15 min)
 #   HARNESS_FIRST_RESPONSE  seconds to wait for THIS ROUND's Codex    (default 180; 0 = off)
 #                           activity (see wfc_bot_seen)
+#   HARNESS_RETRIGGER_AFTER seconds of Codex silence before the watcher (default 600; 0 = off)
+#                           re-posts `@codex review` ONCE (E99-F200). With the probe armed it
+#                           fires at the probe window instead, so exit 5 means "silent twice".
+#                           Skipped under HARNESS_DRY_RUN=1 and without a trigger comment id.
 #
 # Exit codes (the caller branches on these):
 #   0  → a Codex review with FRESH findings landed on head (created_at >= trigger).
@@ -38,7 +42,8 @@
 #        issue comment, OR 👍 reaction on the trigger comment).
 #   4  → usage / precondition error (includes an unresolvable trigger timestamp and a
 #        non-positive HARNESS_POLL_INTERVAL).
-#   5  → `wait` mode ONLY: no Codex activity within HARNESS_FIRST_RESPONSE, seen on a poll
+#   5  → `wait` mode ONLY: no Codex activity within HARNESS_FIRST_RESPONSE (after the one
+#        re-post, when HARNESS_RETRIGGER_AFTER is on), seen on a poll
 #        that read every source (a poll whose gh fetch failed defers this exit, #356) — the
 #        Codex GitHub App is most likely not installed/authorized on this repo. NEVER returned
 #        by `preflight` (E99-F153: it used to be, conflated with the unrelated codes
@@ -575,6 +580,7 @@ fi
 INTERVAL="$(wfc_int "${HARNESS_POLL_INTERVAL:-60}" 60)"
 CEILING="$(wfc_int "${HARNESS_POLL_CEILING:-900}" 900)"
 FIRST_RESPONSE="$(wfc_int "${HARNESS_FIRST_RESPONSE:-180}" 180)"
+RETRIGGER_AFTER="$(wfc_int "${HARNESS_RETRIGGER_AFTER:-600}" 600)"
 
 # A ZERO interval is the one numeric value wfc_int accepts that makes this loop unbounded:
 # `sleep 0` returns instantly, so the watcher would hammer the GitHub API at full rate until
@@ -691,11 +697,26 @@ fetch_sources() {
     if gh api "repos/$owner/$repo/issues/comments/$TRIGGER_COMMENT_ID/reactions" \
          > "$_fs_tmp" 2>/dev/null \
        && jq -e 'type == "array"' < "$_fs_tmp" >/dev/null 2>&1; then
-      mv "$_fs_tmp" "$ROUND_DIR/reactions.json"
+      :
     else
       rm -f "$_fs_tmp"
       return 1
     fi
+    # After a re-post (E99-F200) Codex may answer EITHER comment: a 👍 on the original is
+    # still a clean verdict, a 👀 on the re-post is still activity. Read both, as one list.
+    if [ -n "$RETRIGGER_ID" ]; then
+      _fs_tmp2="$ROUND_DIR/.reactions2.tmp"
+      if gh api "repos/$owner/$repo/issues/comments/$RETRIGGER_ID/reactions" \
+           > "$_fs_tmp2" 2>/dev/null \
+         && jq -e 'type == "array"' < "$_fs_tmp2" >/dev/null 2>&1 \
+         && jq -s 'add' "$_fs_tmp" "$_fs_tmp2" > "$_fs_tmp.m" 2>/dev/null; then
+        mv "$_fs_tmp.m" "$_fs_tmp"; rm -f "$_fs_tmp2"
+      else
+        rm -f "$_fs_tmp" "$_fs_tmp2" "$_fs_tmp.m"
+        return 1
+      fi
+    fi
+    mv "$_fs_tmp" "$ROUND_DIR/reactions.json"
   else
     # No trigger comment id (compat path): there is no reactions endpoint to ask, so an
     # empty list here is a statement of fact, not a swallowed failure.
@@ -714,6 +735,41 @@ fetch_sources() {
 PROBE=1
 if [ "$FIRST_RESPONSE" -eq 0 ]; then PROBE=0; fi
 if [ "$FIRST_RESPONSE" -ge "$CEILING" ]; then PROBE=0; fi
+
+# One re-post (E99-F200). Codex sometimes drops an `@codex review` without a trace: no 👀,
+# no review, while the next request is answered. Waiting out the ceiling on a dropped
+# request cost two rounds on PR #371. So after RETRIGGER_AFTER seconds of silence for this
+# round (or at the probe window, when the probe is armed) the watcher posts one fresh
+# `@codex review` and keeps polling. It never posts twice, and never under a dry run.
+# The freshness anchor stays the ORIGINAL trigger: anything Codex posts after it counts,
+# whichever request it answers.
+SEEN=0; RETRIGGERED=0; RETRIGGER_ID=""; TRIG_AT=0
+[ -n "$TRIGGER_COMMENT_ID" ] || RETRIGGERED=1
+[ "$RETRIGGER_AFTER" -gt 0 ] || RETRIGGERED=1
+retrigger_due() {
+  [ "$RETRIGGERED" = 0 ] && [ "$SEEN" = 0 ] && [ "$POLL_OK" = 1 ] || return 1
+  _rd_quiet=$(( elapsed - TRIG_AT ))
+  if [ "$PROBE" = 1 ] && [ "$_rd_quiet" -ge "$FIRST_RESPONSE" ]; then return 0; fi
+  [ "$RETRIGGER_AFTER" -gt 0 ] && [ "$_rd_quiet" -ge "$RETRIGGER_AFTER" ]
+}
+retrigger() {
+  RETRIGGERED=1
+  if [ "${HARNESS_DRY_RUN:-0}" = "1" ]; then
+    echo "wait-for-codex: DRY-RUN — no Codex activity after ${elapsed}s; would re-post @codex review once" >&2
+    return 1
+  fi
+  _rt_url="$(gh pr comment "$PR_NUMBER" --body "@codex review" 2>/dev/null || echo '')"
+  _rt_id="${_rt_url##*issuecomment-}"
+  case "$_rt_id" in
+    ''|*[!0-9]*)
+      echo "wait-for-codex: no Codex activity after ${elapsed}s and the re-post of @codex review failed" >&2
+      return 1 ;;
+  esac
+  RETRIGGER_ID="$_rt_id"; TRIG_AT="$elapsed"
+  printf '%s\n' "$RETRIGGER_ID" > "$ROUND_DIR/retrigger-id.txt"
+  echo "wait-for-codex: no Codex activity after ${elapsed}s — re-posted @codex review once (comment $RETRIGGER_ID)" >&2
+  return 0
+}
 
 # Deadline clock. WFC_START anchors the wall-clock measurement; `ticks` is the summed-
 # interval fallback used only when `date` is unusable.
@@ -736,8 +792,8 @@ while :; do
            "this is NOT a clean verdict" >&2
       exit 12
     fi
-    if [ "$PROBE" = 1 ] && wfc_bot_seen "$ROUND_DIR" "$TRIGGER_TS"; then
-      PROBE=0   # disarm permanently — Codex is awake, let the ceiling govern from here
+    if [ "$SEEN" = 0 ] && wfc_bot_seen "$ROUND_DIR" "$TRIGGER_TS"; then
+      SEEN=1; PROBE=0   # disarm permanently — Codex is awake, let the ceiling govern from here
     fi
   else
     echo "wait-for-codex: gh fetch failed, retrying (${elapsed}s)" >&2
@@ -751,7 +807,9 @@ while :; do
   # UNKNOWN there, not evidence of absence (#356): the probe may only conclude on a poll
   # that read every source. A failing fetch therefore defers the exit 5; the ceiling below
   # still bounds the wait (exit 2).
-  if [ "$PROBE" = 1 ] && [ "$POLL_OK" = 1 ] && [ "$elapsed" -ge "$FIRST_RESPONSE" ]; then
+  if retrigger_due && retrigger; then
+    :   # a fresh request is out; the probe window restarts from it
+  elif [ "$PROBE" = 1 ] && [ "$POLL_OK" = 1 ] && [ $(( elapsed - TRIG_AT )) -ge "$FIRST_RESPONSE" ]; then
     echo "wait-for-codex: no Codex activity of any kind within ${FIRST_RESPONSE}s —" \
          "the Codex GitHub App is most likely not installed on this repository (or has no" \
          "access to it). Install/authorize it, or set pr_loop.enabled: false in" \

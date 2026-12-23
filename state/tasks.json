@@ -1776,6 +1776,15 @@
           "autonomous": true,
           "depends_on": [],
           "spec_path": "specs/epics/E99-maintenance/F197-smart-focused-tests/"
+        },
+        {
+          "id": "E99-F200",
+          "title": "Watcher re-posts @codex review once when Codex stays silent",
+          "status": "in-progress",
+          "sdd": false,
+          "autonomous": true,
+          "depends_on": [],
+          "spec_path": "specs/epics/E99-maintenance/F200-codex-retrigger/"
         }
       ]
     },

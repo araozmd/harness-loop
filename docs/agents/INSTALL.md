@@ -335,6 +335,8 @@ directory), `10` (usage — the PR number doesn't resolve, or isn't `OPEN`). The
 `preflight` cannot see the Codex App: a missing App shows up later as the watcher's exit `5`
 (no Codex activity within `HARNESS_FIRST_RESPONSE`). With `HARNESS_FIRST_RESPONSE=0`, or a
 window not below the ceiling, that probe is off and it shows up as the exit `2` timeout instead.
+Before either, the watcher re-posts `@codex review` once after `HARNESS_RETRIGGER_AFTER`
+(600) seconds of silence, or at the probe window; `HARNESS_RETRIGGER_AFTER=0` turns that off.
 
 Fresh config seeds:
 
