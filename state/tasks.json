@@ -1764,7 +1764,14 @@
         {
           "id": "E99-F197",
           "title": "Smarter focused tests for the harness repo: pick suites by the terms a diff changes in hot files, with a smoke set and a replayed-history report",
-          "status": "in-review",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "2893895cd5e26ed2e73c064f78d32e13d2036419",
+            "ref": "2893895cd5e26ed2e73c064f78d32e13d2036419",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
