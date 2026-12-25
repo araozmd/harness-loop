@@ -1774,6 +1774,7 @@ UM_HEADS='# Umbrella coordinator (cross-repo features)
 ## Installing the umbrella (cascade)
 ### The landing audit — "complete" means committed
 ## Invisible children (`footprint: none`, v0.118.0+)
+## Open children (`footprint: open`, v0.123.0+)
 ## The thin child (v0.54.0+)
 ### Standalone entry still works — that is the acceptance bar
 ### What this does and does not change
@@ -1789,7 +1790,7 @@ UM_HEADS='# Umbrella coordinator (cross-repo features)
 ## Integration verification (rollup)
 ## Promoting a single install to a coordinator
 ## Manifest reference'
-um_heads_problem() { [ "$(unfenced "$1" | grep '^#')" = "$UM_HEADS" ] || echo "the headings are not the 20 base headings in base order"; return 0; }
+um_heads_problem() { [ "$(unfenced "$1" | grep '^#')" = "$UM_HEADS" ] || echo "the headings are not the 21 base headings in base order"; return 0; }
 F04_R1_counterpart_headings_in_order() {
   _bad="$(um_heads_problem "$ROOT/$UM_A")"
   [ -z "$_bad" ] || fail "F04 R1: docs/agents/UMBRELLA.md: $_bad"
