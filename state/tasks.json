@@ -1812,7 +1812,14 @@
         {
           "id": "E99-F201",
           "title": "Umbrella children can drop their install and keep feature ids and the PR loop (footprint: open)",
-          "status": "in-review",
+          "status": "done",
+          "landed": {
+            "base": "origin/main",
+            "commit": "0c90541b22fbbc88b10dc0b9aad5ed6b372ffb2a",
+            "ref": "0c90541b22fbbc88b10dc0b9aad5ed6b372ffb2a",
+            "repo": "harness-sdd",
+            "verified": "ancestor"
+          },
           "sdd": false,
           "autonomous": true,
           "depends_on": [],
