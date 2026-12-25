@@ -1930,6 +1930,7 @@ F04_R11_registry_and_index() {
 HUMAN_UM_HEADS='## What the umbrella is
 ## Set it up
 ## Repos other people own
+## Your own repos, without a copy in each
 ## Thin children and full copies
 ## A shared spec repository
 ## How a cross-repo feature runs
