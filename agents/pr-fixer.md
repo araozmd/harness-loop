@@ -18,6 +18,9 @@ path; the coordinator must not impersonate an isolated fixer.
 - `path`, `line` — the file location the comment cites
 - `body` — the comment text (severity tag + reasoning)
 - `round_dir` — `<HARNESS_DIR>/.pr-loop/<pr>/round-<n>/`, where the fix summary goes
+- `checkout` — optional: the absolute path of the repository to fix, when it is not the one you
+  start in (an umbrella child). `cd` there first and stay there: `path`, every edit, `git` and
+  test command belong to it. `round_dir` is then absolute.
 
 If any of `comment_id`, `path` or `body` is missing, STOP and say so — do not guess which
 comment you were meant to fix.

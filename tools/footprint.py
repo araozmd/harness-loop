@@ -461,6 +461,12 @@ GLUE = re.compile(r"^(\.claude/(agents|commands)/[^/]+\.md|\.opencode/(command|a
                   r"opencode\.json)$")
 
 
+# Generated files whose text carries no content marker: matched by path AND their own text.
+SKILL_POLICY = re.compile(r"^\.agents/skills/sdd-[a-z-]+/agents/openai\.yaml$")
+SKILL_POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
+PI_PROMPT = re.compile(r"^\.pi/prompts/(sdd-[a-z-]+)\.md$")
+
+
 def is_harness_file(child, path, rev=None):
     """True only for files the harness wrote: anything under .harness/, or generated glue
     whose own text points at the harness. A file is never judged by its name alone, so a
@@ -477,6 +483,11 @@ def is_harness_file(child, path, rev=None):
                 text = fh.read(65536)
         except OSError:
             return False
+    if SKILL_POLICY.match(path) and text == SKILL_POLICY_TEXT:
+        return True
+    pi = PI_PROMPT.match(path)
+    if pi and "Run the harness `%s` workflow." % pi.group(1) in text:
+        return True
     return first_hit(text, CONTENT_MARKERS) is not None
 
 
@@ -1002,6 +1013,9 @@ def cmd_detach(harness_dir, name, value=None):
     if mine:
         print("   Copied %d file(s) of your own work (specs, board, config) to %s first."
               % (len(mine), saved))
+    if value == "open":
+        print("   PR-loop settings (enabled, auto_merge, blocking_severities) now come from the "
+              "umbrella's harness.config.yaml; compare them with the child's saved copy.")
     print("   Nothing was pushed. When you are ready:")
     print("   git -C %s push -u origin %s && (cd %s && gh pr create --fill)"
           % (shlex.quote(child), DETACH_BRANCH, shlex.quote(child)))

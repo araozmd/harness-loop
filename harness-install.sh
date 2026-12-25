@@ -7799,7 +7799,10 @@ so take everything this runbook names from the UMBRELLA's harness directory, by 
 (call it `$H`): the config, the tools and the `pr-fixer` role file. Run the commands
 from the child's checkout, so `gh` and `git` act on the child's PR, and set `pr_cache` below
 to `$H/.pr-loop/<child>/$pr_number` (with `dry-run/` before `<child>` on a dry run), so no
-file lands in the child. Give each `pr-fixer` those absolute paths too.
+file lands in the child. A fresh `pr-fixer` starts in the umbrella, so give each one (and the
+combined escalation worker) `checkout`, the absolute path of the child checkout, with the
+role file and `round_dir` as absolute paths. Run the size check as
+`HARNESS_DIR="$H" sh "$H/tools/change-size.sh"`, or it misses the umbrella's budgets.
 
 ## Dry run — EVERY mutation is suppressed (E99-F170)
 

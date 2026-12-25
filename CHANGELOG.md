@@ -13,6 +13,11 @@ All notable changes to the harness body are recorded here. Versions follow
   and round cache from the umbrella.
 - **`footprint.py detach --footprint=open <child>`** moves an installed child over. Plain
   `detach` keeps an `open` entry `open`, and still marks any other entry `none`.
+- **`pr-fixer`** takes an optional `checkout`, so a fixer started in the umbrella edits and
+  commits in the child.
+- **Fixed:** `detach`, `setup` and the audit missed the generated
+  `.agents/skills/sdd-*/agents/openai.yaml` and `.pi/prompts/sdd-*.md` files and left them
+  in the child.
 - Existing entries and the default for new children (`none`) are unchanged.
 
 ## [0.122.0] — 2026-12-23

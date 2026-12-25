@@ -91,7 +91,7 @@ monorepo. Each manifest entry says how much of the harness its child may hold:
 | `footprint:` | In the child | Commands come from | PR loop |
 |---|---|---|---|
 | `none` | nothing committed; local guard hooks in `.git/hooks` only | the manifest entry (`test_command`, optional `focused_test_command`) | refused (exit 13) |
-| `open` | nothing committed, no hooks | the manifest entry, as for `none` | works, from the umbrella's files |
+| `open` | nothing committed, no hooks | the manifest entry, as for `none` | works when the umbrella enables it, with the umbrella's settings |
 | `installed` | the full child install, as before | the child's own config | as configured |
 
 - **Defaults.** An entry with no `footprint:` is `installed`, so existing umbrellas are
@@ -149,13 +149,16 @@ For repos you own, when the only thing you want gone is the installed copy.
   Claude Code hook ignores `open` children, and a guard hook left from an earlier `none` stands down.
 - **PR loop.** Run it from the child's checkout. Config, tools and the `pr-fixer` role come from
   the umbrella's harness directory, and the round cache goes to its `.pr-loop/<child>/<pr>/`.
+  The command exists only when the umbrella has `pr_loop.enabled: true`, and the umbrella's
+  `auto_merge` and `blocking_severities` apply to every open child.
 - **Tests and state** work as for `none`: `test-gate.py --child <repo>` with the manifest's
   commands, and the board and slices stay in the umbrella.
 - **Moving an installed child over:** `footprint.py detach --footprint=open <child>`. It works
   as described above: a local branch, a plain commit, never a push. The child's own specs,
   board and config are copied to `.harness/detached/<child>/` first. Set the entry's
   `test_command` to a command the child still has, and first move any file the child's tests
-  or CI read from its `.harness/`.
+  or CI read from its `.harness/`. Compare the saved copy's `pr_loop` block with the umbrella's:
+  a child that had `auto_merge: false` follows the umbrella's value from now on.
 
 ## The thin child (v0.54.0+)
 
