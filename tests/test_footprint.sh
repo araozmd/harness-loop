@@ -399,6 +399,13 @@ echo 0.1.0 > "$OP/left/.harness/.harness-version"; echo body > "$OP/left/.harnes
 echo '{}' > "$OP/left/.harness/state/tasks.json"
 printf 'policy:\n  allow_implicit_invocation: false\n' > "$OP/left/.agents/skills/sdd-next/agents/openai.yaml"
 cp "$OP/left/.agents/skills/sdd-next/agents/openai.yaml" "$OP/left/.agents/skills/mine/agents/openai.yaml"
+echo 'Read `.harness/AGENTS.md`.' > "$OP/left/.agents/skills/sdd-next/SKILL.md"
+# the repo's own skill under our name pattern, and a harness skill with a customised policy
+mkdir -p "$OP/left/.agents/skills/sdd-custom/agents" "$OP/left/.agents/skills/sdd-new/agents"
+echo 'Our own release steps.' > "$OP/left/.agents/skills/sdd-custom/SKILL.md"
+cp "$OP/left/.agents/skills/sdd-next/agents/openai.yaml" "$OP/left/.agents/skills/sdd-custom/agents/openai.yaml"
+echo 'Read `.harness/AGENTS.md`.' > "$OP/left/.agents/skills/sdd-new/SKILL.md"
+printf 'policy:\n  allow_implicit_invocation: true\n' > "$OP/left/.agents/skills/sdd-new/agents/openai.yaml"
 printf '  left:\n    path: ./left\n    footprint: open\n' >> "$OP/umbrella.manifest.yaml"
 ofp setup left >/dev/null
 check "setup cleans an untracked install out of an open child and keeps its board" '[ ! -e "$OP/left/.harness/agents/builder.md" ] && [ -f "$OP/left/.harness/state/tasks.json" ]'
@@ -420,10 +427,12 @@ printf '  full:\n    path: ./full\n    footprint: open\n' >> "$OP/umbrella.manif
 check "control: the real install tracks a skill openai.yaml" 'git -C "$OP/full" ls-files | grep -q "openai.yaml"'
 ofp detach full >/dev/null 2>&1
 check "detach leaves only .gitignore of a real install" '[ "$(git -C "$OP/full" ls-files)" = .gitignore ]'
+check "cleanup keeps the policy of the repo's own sdd-* skill" '[ -f "$OP/left/.agents/skills/sdd-custom/agents/openai.yaml" ] && [ -f "$OP/left/.agents/skills/sdd-custom/SKILL.md" ]'
+check "cleanup keeps a customised policy" '[ -f "$OP/left/.agents/skills/sdd-new/agents/openai.yaml" ] && [ ! -e "$OP/left/.agents/skills/sdd-new/SKILL.md" ]'
 for f in "$R/.claude/commands/sdd-pr-loop.md" "$R/.agents/skills/sdd-pr-loop/SKILL.md" "$R/.opencode/command/sdd-pr-loop.md"; do
   check "the PR-loop runbook covers open children (${f#"$R"/})" 'grep -q "footprint: open" "$f" && grep -q "give each one (and the" "$f" && grep -q "\`checkout\`, the absolute path" "$f"'
 done
-check "pr-fixer accepts a checkout" 'grep -q "^- \`checkout\` — optional" "$R/agents/pr-fixer.md"'
+check "pr-fixer accepts a checkout and names it in every command" 'grep -q "^- \`checkout\` — optional" "$R/agents/pr-fixer.md" && grep -q "start \*\*every\*\* command with" "$R/agents/pr-fixer.md" && grep -q "git -C \"<checkout>\" add" "$R/agents/pr-fixer.md"'
 check "the role prompts name open children" 'grep -q "Open children (\`footprint: open\`)" "$R/agents/orchestrator.md" && grep -q "footprint: open" "$R/agents/builder.md" && grep -q "footprint: open" "$R/agents/reviewer.md"'
 mkchild "$OP/old2"; mkdir -p "$OP/old2/.harness"; echo v > "$OP/old2/.harness/x.md"
 git -C "$OP/old2" add -A; git -C "$OP/old2" commit -q -m "Add tooling"

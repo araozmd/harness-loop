@@ -461,7 +461,8 @@ GLUE = re.compile(r"^(\.claude/(agents|commands)/[^/]+\.md|\.opencode/(command|a
                   r"opencode\.json)$")
 
 
-# Generated files whose text carries no content marker: matched by path AND their own text.
+# Generated files whose text carries no content marker. A skill policy is two ordinary Codex
+# lines, so it is ours only when the SKILL.md beside it is; a pi prompt holds our own sentence.
 SKILL_POLICY = re.compile(r"^\.agents/skills/sdd-[a-z-]+/agents/openai\.yaml$")
 SKILL_POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
 PI_PROMPT = re.compile(r"^\.pi/prompts/(sdd-[a-z-]+)\.md$")
@@ -484,7 +485,7 @@ def is_harness_file(child, path, rev=None):
         except OSError:
             return False
     if SKILL_POLICY.match(path) and text == SKILL_POLICY_TEXT:
-        return True
+        return is_harness_file(child, path[:-len("agents/openai.yaml")] + "SKILL.md", rev)
     pi = PI_PROMPT.match(path)
     if pi and "Run the harness `%s` workflow." % pi.group(1) in text:
         return True
@@ -563,8 +564,9 @@ def clean_leftovers(child, harness_dir=None):
     # decide BEFORE anything is removed: the stamps live in .harness/ and go in the loop
     pristine = {p for p in MIXED if p in paths and same_as_stamp(child, p)}
     stamp = ".harness/.harness-version"
-    # the stamp goes last: if a removal is interrupted, the next run still finds it and resumes
-    for p in sorted(paths, key=lambda q: (q == stamp, q)):
+    # the stamp goes last: if a removal is interrupted, the next run still finds it and resumes.
+    # Skill policies go first: each one is judged by the SKILL.md beside it.
+    for p in sorted(paths, key=lambda q: (q == stamp, not SKILL_POLICY.match(q), q)):
         if p.startswith(PROJECT_OWNED):
             continue  # specs, board, config: the operator's work, never ours to delete
         if harness_dir and p.startswith(".harness/") and not shipped(harness_dir, p):

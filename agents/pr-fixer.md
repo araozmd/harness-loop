@@ -19,8 +19,9 @@ path; the coordinator must not impersonate an isolated fixer.
 - `body` — the comment text (severity tag + reasoning)
 - `round_dir` — `<HARNESS_DIR>/.pr-loop/<pr>/round-<n>/`, where the fix summary goes
 - `checkout` — optional: the absolute path of the repository to fix, when it is not the one you
-  start in (an umbrella child). `cd` there first and stay there: `path`, every edit, `git` and
-  test command belong to it. `round_dir` is then absolute.
+  start in (an umbrella child). Your shell may go back to its start directory between calls, so
+  start **every** command with `cd "<checkout>" &&` and read and edit by absolute path
+  (`<checkout>/<path>`). `round_dir` is then absolute.
 
 If any of `comment_id`, `path` or `body` is missing, STOP and say so — do not guess which
 comment you were meant to fix.
@@ -43,6 +44,8 @@ comment you were meant to fix.
    git add <path>
    git commit -m "fix: address Codex P<n> on <path>:<line> (#<comment_id>)"
    ```
+
+   With a `checkout`, use `git -C "<checkout>" add <path>` and `git -C "<checkout>" commit …`.
 
 5. Write the summary to `$round_dir/fix-<comment_id>.md`:
 
