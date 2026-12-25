@@ -1794,7 +1794,7 @@ um_heads_problem() { [ "$(unfenced "$1" | grep '^#')" = "$UM_HEADS" ] || echo "t
 F04_R1_counterpart_headings_in_order() {
   _bad="$(um_heads_problem "$ROOT/$UM_A")"
   [ -z "$_bad" ] || fail "F04 R1: docs/agents/UMBRELLA.md: $_bad"
-  [ "$(printf '%s\n' "$UM_HEADS" | wc -l | tr -d ' ')" -eq 20 ] || fail "F04 R1: setup: the expected list is not 20 headings"
+  [ "$(printf '%s\n' "$UM_HEADS" | wc -l | tr -d ' ')" -eq 21 ] || fail "F04 R1: setup: the expected list is not 21 headings"
   rm -rf "$T/f42"; mkdir -p "$T/f42"
   awk '/^## Concepts$/ { print "## Manifest reference"; next } /^## Manifest reference$/ { print "## Concepts"; next } { print }' "$ROOT/$UM_A" > "$T/f42/a.md"
   cmp -s "$ROOT/$UM_A" "$T/f42/a.md" && fail "F04 R1: setup: the swap mutant did not apply"
