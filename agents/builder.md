@@ -27,7 +27,8 @@ The Orchestrator is never delegated; only this Builder phase is.
 1. Confirm the feature status is `in-progress` (human-approved). In an umbrella child
    marked `footprint: none`, that is the umbrella slice's status: the child has no board,
    and your branch, commits and test command follow "Invisible children" in
-   `agents/orchestrator.md`. If it is only
+   `agents/orchestrator.md`. In a child marked `footprint: open` it is the umbrella slice's
+   status too, and only the test command changes ("Open children"). If it is only
    `spec-ready`, STOP — you are not cleared to write code.
 2. Work the tasks in `<feature>.tasks.md` **in order, one at a time**. The file is
    per-`R-id` red/green pairs (ADR-0008): `T<n>a` writes the failing test, `T<n>b` the

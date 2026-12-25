@@ -92,6 +92,15 @@ Code hook in the umbrella refuse feature ids, harness files and harness wording,
 Codex PR loop will not run there. If you leave, delete the umbrella: the hooks then do
 nothing. Details: [Invisible children](agents/UMBRELLA.md#invisible-children-footprint-none-v01180).
 
+## Your own repos, without a copy in each
+
+Mark a child `footprint: open` when it is yours and you only want to stop keeping a copy of
+the harness in it. Nothing is installed there, and unlike `none` nothing is refused: feature
+ids, labels and the Codex PR loop work as before. To move an installed child over, run
+`python3 .harness/tools/footprint.py detach --footprint=open <child>`. Before you merge that
+branch, check that the child's own tests and CI do not read files from its `.harness/`.
+Details: [Open children](agents/UMBRELLA.md#open-children-footprint-open-v01230).
+
 ## Thin children and full copies
 
 A child can carry a full copy of the harness body or a thin one. The line between the two is
@@ -196,6 +205,7 @@ guide.
 - [Opt-in switch](agents/UMBRELLA.md#opt-in-switch-single-repo-stays-inert) — what engages umbrella mode.
 - [Installing the umbrella](agents/UMBRELLA.md#installing-the-umbrella-cascade) — the cascade and the landing audit's exit table.
 - [Invisible children](agents/UMBRELLA.md#invisible-children-footprint-none-v01180) — `footprint: none`, the guards and `detach`.
+- [Open children](agents/UMBRELLA.md#open-children-footprint-open-v01230) — `footprint: open`, no install and no guards.
 - [The thin child](agents/UMBRELLA.md#the-thin-child-v0540) — the tier table and standalone entry.
 - [Migrating an existing child](agents/UMBRELLA.md#migrating-an-existing-child---thin) — the pristine rule and the all-or-nothing refusal.
 - [`--standalone`](agents/UMBRELLA.md#--standalone--the-way-back) — the way back to a full copy.

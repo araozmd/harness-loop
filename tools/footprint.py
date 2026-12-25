@@ -26,16 +26,21 @@ instruction long before a hook forgets to run. So this tool is the deterministic
   check-text
             scan text (a PR title or body) for markers; exit 1 on a hit.
   detach    remove a committed old install from a child on a new local branch with a
-            plain commit, and mark the child `footprint: none`. Never pushes.
+            plain commit, and mark the child `footprint: none` (or `open`, with
+            --footprint=open or when the entry already says so). Never pushes.
   list      print `name<TAB>footprint<TAB>path` for every manifest entry.
   which     print the `none` child a directory sits in (exit 0), or exit 1 if none.
+
+A child marked `footprint: open` (E99-F201) is your own repo: nothing is installed there
+either, but it has no guards, so feature ids, labels and the PR loop are allowed. setup and
+audit still clean up and report an old install in it.
 
 A manifest entry without `footprint:` is `installed`, so existing umbrellas keep working.
 
 Usage:
   footprint.py [--harness DIR] setup [NAME...]
   footprint.py [--harness DIR] audit
-  footprint.py [--harness DIR] detach NAME
+  footprint.py [--harness DIR] detach [--footprint=none|open] NAME
   footprint.py [--harness DIR] list
   footprint.py [--harness DIR] which [DIR]
   footprint.py commit-msg MSGFILE          (run by the child's commit-msg hook)
@@ -61,7 +66,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HARNESS_DIR = os.path.dirname(HERE)
 HOOK_MARK = "# harness:footprint-guard"
 HOOK_NAMES = ("commit-msg", "pre-push")
-FOOTPRINTS = ("none", "installed")
+FOOTPRINTS = ("none", "open", "installed")
 ZERO = "0" * 40
 DETACH_BRANCH = "remove-local-agent-config"
 DETACH_MESSAGE = "Remove local agent configuration"
@@ -197,7 +202,7 @@ def read_manifest(path):
     for name, entry in repos.items():
         fp = entry.get("footprint", "") or "installed"
         if fp not in FOOTPRINTS:
-            raise ValueError("repo %s: footprint must be none or installed, not %r" % (name, fp))
+            raise ValueError("repo %s: footprint must be none, open or installed, not %r" % (name, fp))
         entry["footprint"] = fp
         p = entry.get("path", "") or "./" + name
         entry["abs"] = os.path.normpath(p if os.path.isabs(p) else os.path.join(base, p))
@@ -213,6 +218,11 @@ def load(harness_dir):
 
 def none_children(repos):
     return {k: v for k, v in repos.items() if v["footprint"] == "none"}
+
+
+def bare_children(repos):
+    """Children that hold no install: `none` (guarded) and `open` (your own repo, no guards)."""
+    return {k: v for k, v in repos.items() if v["footprint"] in ("none", "open")}
 
 
 def common_dir(path):
@@ -451,6 +461,13 @@ GLUE = re.compile(r"^(\.claude/(agents|commands)/[^/]+\.md|\.opencode/(command|a
                   r"opencode\.json)$")
 
 
+# Generated files whose text carries no content marker. A skill policy is two ordinary Codex
+# lines, so it is ours only when the SKILL.md beside it is; a pi prompt holds our own sentence.
+SKILL_POLICY = re.compile(r"^\.agents/skills/sdd-[a-z-]+/agents/openai\.yaml$")
+SKILL_POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
+PI_PROMPT = re.compile(r"^\.pi/prompts/(sdd-[a-z-]+)\.md$")
+
+
 def is_harness_file(child, path, rev=None):
     """True only for files the harness wrote: anything under .harness/, or generated glue
     whose own text points at the harness. A file is never judged by its name alone, so a
@@ -467,6 +484,11 @@ def is_harness_file(child, path, rev=None):
                 text = fh.read(65536)
         except OSError:
             return False
+    if SKILL_POLICY.match(path) and text == SKILL_POLICY_TEXT:
+        return is_harness_file(child, path[:-len("agents/openai.yaml")] + "SKILL.md", rev)
+    pi = PI_PROMPT.match(path)
+    if pi and "Run the harness `%s` workflow." % pi.group(1) in text:
+        return True
     return first_hit(text, CONTENT_MARKERS) is not None
 
 
@@ -542,8 +564,9 @@ def clean_leftovers(child, harness_dir=None):
     # decide BEFORE anything is removed: the stamps live in .harness/ and go in the loop
     pristine = {p for p in MIXED if p in paths and same_as_stamp(child, p)}
     stamp = ".harness/.harness-version"
-    # the stamp goes last: if a removal is interrupted, the next run still finds it and resumes
-    for p in sorted(paths, key=lambda q: (q == stamp, q)):
+    # the stamp goes last: if a removal is interrupted, the next run still finds it and resumes.
+    # Skill policies go first: each one is judged by the SKILL.md beside it.
+    for p in sorted(paths, key=lambda q: (q == stamp, not SKILL_POLICY.match(q), q)):
         if p.startswith(PROJECT_OWNED):
             continue  # specs, board, config: the operator's work, never ours to delete
         if harness_dir and p.startswith(".harness/") and not shipped(harness_dir, p):
@@ -799,7 +822,7 @@ def cmd_setup(harness_dir, names):
     if not mf:
         say("no umbrella manifest; nothing to set up")
         return 0
-    kids = none_children(repos)
+    kids = bare_children(repos)
     for n in names:
         if n not in repos:
             say("no manifest entry %r" % n)
@@ -807,14 +830,16 @@ def cmd_setup(harness_dir, names):
     targets = [n for n in (names or sorted(kids)) if n in kids]
     for n in targets:
         child = kids[n]["abs"]
+        guarded = kids[n]["footprint"] == "none"
+        kind = "invisible" if guarded else "open"
         if not os.path.isdir(child):
-            print("  invisible %-20s missing at %s" % (n, child))
+            print("  %s %-20s missing at %s" % (kind, n, child))
             continue
         tracked = tracked_footprint(child)
         removed = [] if tracked else clean_leftovers(child, harness_dir)
-        changed, problems = ensure_hooks(child, harness_dir, n)
-        state = "guard hooks %s" % ("installed" if changed else "ok")
-        print("  invisible %-20s %s" % (n, state))
+        changed, problems = ensure_hooks(child, harness_dir, n) if guarded else ([], [])
+        state = "guard hooks %s" % ("installed" if changed else "ok") if guarded else "no guards"
+        print("  %s %-20s %s" % (kind, n, state))
         for p in removed:
             print("     removed leftover: %s" % p)
         kept = [] if tracked else untracked_harness(child)  # whatever cleanup did not prove ours
@@ -833,7 +858,7 @@ def cmd_setup(harness_dir, names):
                   % (len(tracked), tracked[0], n))
         for p in problems:
             print("     ⚠️  %s" % p)
-    if kids:
+    if none_children(repos):
         st = ensure_claude_hook(umbrella_root(harness_dir))
         print("  claude code hook: %s" % st)
     return 0
@@ -845,36 +870,42 @@ def cmd_audit(harness_dir):
     except (OSError, ValueError) as err:
         print("⚠️  umbrella manifest: %s" % err)
         return 0
-    kids = none_children(repos)
+    kids = bare_children(repos)
     if not kids:
         return 0
     for n in sorted(kids):
         child = kids[n]["abs"]
+        guarded = kids[n]["footprint"] == "none"
+        kind = "invisible" if guarded else "open"
         if not os.path.isdir(os.path.join(child, ".git")) and not os.path.isfile(
                 os.path.join(child, ".git")):
-            print("⚠️  invisible child %s: not a git checkout at %s" % (n, child))
+            print("⚠️  %s child %s: not a git checkout at %s" % (kind, n, child))
             continue
-        changed, problems = ensure_hooks(child, harness_dir, n)
+        changed, problems = ensure_hooks(child, harness_dir, n) if guarded else ([], [])
         tracked = tracked_footprint(child)
         left = [] if tracked else untracked_harness(child)
         kept = [p for p in left if p.startswith(PROJECT_OWNED)]
         if changed:
             print("ℹ️  invisible child %s: guard hooks re-installed (%s)" % (n, ", ".join(changed)))
         if tracked:
-            print("⚠️  invisible child %s: %d committed harness file(s) from an old install, "
-                  "e.g. %s. Others can see them. Remove with: python3 .harness/tools/footprint.py "
-                  "detach %s" % (n, len(tracked), tracked[0], n))
+            print("⚠️  %s child %s: %d committed harness file(s) from an old install, "
+                  "e.g. %s.%s Remove with: python3 .harness/tools/footprint.py "
+                  "detach %s" % (kind, n, len(tracked), tracked[0],
+                                 " Others can see them." if guarded else "", n))
         if len(left) > len(kept):
-            print("⚠️  invisible child %s: %d untracked harness file(s); remove with: "
-                  "python3 .harness/tools/footprint.py setup %s" % (n, len(left) - len(kept), n))
+            print("⚠️  %s child %s: %d untracked harness file(s); remove with: "
+                  "python3 .harness/tools/footprint.py setup %s" % (kind, n, len(left) - len(kept), n))
         if kept:
-            print("⚠️  invisible child %s: %d file(s) of your own work in its .harness/ (e.g. %s); "
+            print("⚠️  %s child %s: %d file(s) of your own work in its .harness/ (e.g. %s); "
                   "move them to the umbrella, then delete the child's .harness/"
-                  % (n, len(kept), kept[0]))
+                  % (kind, n, len(kept), kept[0]))
         for p in problems:
             print("⚠️  invisible child %s: %s" % (n, p))
         if not (changed or tracked or left or problems):
-            print("ℹ️  invisible child %s: no harness files, guard hooks ok" % n)
+            print("ℹ️  %s child %s: no harness files, %s"
+                  % (kind, n, "guard hooks ok" if guarded else "no guards"))
+    if not none_children(repos):
+        return 0
     st = ensure_claude_hook(umbrella_root(harness_dir))
     if st == "added":
         print("ℹ️  claude code footprint hook added to .claude/settings.json")
@@ -920,19 +951,21 @@ def set_footprint(manifest, name, value):
     os.replace(tmp, target)  # atomic: a guard hook never reads a half-written manifest
 
 
-def cmd_detach(harness_dir, name):
+def cmd_detach(harness_dir, name, value=None):
+    """Remove a committed install. The entry becomes `value`, or stays `open`, or `none`."""
     mf, repos = load(harness_dir)
     if not mf or name not in repos:
         say("no manifest entry %r" % name)
         return 2
+    value = value or ("open" if repos[name]["footprint"] == "open" else "none")
     child = repos[name]["abs"]
     if git(child, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         say("%s has uncommitted changes; commit or stash them first" % child)
         return 1
     tracked = tracked_footprint(child)
     if not tracked:
-        set_footprint(mf, name, "none")
-        print("%s: no committed harness files; marked footprint: none" % name)
+        set_footprint(mf, name, value)
+        print("%s: no committed harness files; marked footprint: %s" % (name, value))
         return cmd_setup(harness_dir, [name])
     if git(child, "rev-parse", "-q", "--verify", "refs/heads/" + DETACH_BRANCH).returncode == 0:
         say("branch %s already exists in %s; delete it or finish it first" % (DETACH_BRANCH, child))
@@ -976,12 +1009,15 @@ def cmd_detach(harness_dir, name):
     if r.returncode != 0:
         say("commit failed: %s" % (r.stderr.strip() or r.stdout.strip()))
         return 1
-    set_footprint(mf, name, "none")
+    set_footprint(mf, name, value)
     print("%s: removed %d harness file(s) on branch %s (from %s) with a plain commit; marked "
-          "footprint: none." % (name, len(tracked), DETACH_BRANCH, base))
+          "footprint: %s." % (name, len(tracked), DETACH_BRANCH, base, value))
     if mine:
         print("   Copied %d file(s) of your own work (specs, board, config) to %s first."
               % (len(mine), saved))
+    if value == "open":
+        print("   PR-loop settings (enabled, auto_merge, blocking_severities) now come from the "
+              "umbrella's harness.config.yaml; compare them with the child's saved copy.")
     print("   Nothing was pushed. When you are ready:")
     print("   git -C %s push -u origin %s && (cd %s && gh pr create --fill)"
           % (shlex.quote(child), DETACH_BRANCH, shlex.quote(child)))
@@ -1028,7 +1064,9 @@ def main(argv):
             return cmd_setup(harness_dir, rest)
         if cmd == "audit" and not rest:
             return cmd_audit(harness_dir)
-        if cmd == "detach" and len(rest) == 1:
+        if cmd == "detach" and len(rest) == 2 and rest[0] in ("--footprint=none", "--footprint=open"):
+            return cmd_detach(harness_dir, rest[1], rest[0].partition("=")[2])
+        if cmd == "detach" and len(rest) == 1 and not rest[0].startswith("-"):
             return cmd_detach(harness_dir, rest[0])
         if cmd == "list" and not rest:
             return cmd_list(harness_dir)

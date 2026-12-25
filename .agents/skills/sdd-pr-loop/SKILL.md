@@ -56,6 +56,17 @@ posts twice, and never under `HARNESS_DRY_RUN=1`. Do not post another one by han
 Round cache: `.pr-loop/<pr>/round-<n>/` — gitignored and best-effort; if it is
 missing or corrupt, reconstruct it from the `gh` API.
 
+**Umbrella child marked `footprint: open`** (E99-F201). That repo holds no harness of its own,
+so take everything this runbook names from the UMBRELLA's harness directory, by absolute path
+(call it `$H`): the config, the tools and the `pr-fixer` role file. Run the commands
+from the child's checkout, so `gh` and `git` act on the child's PR, and set `pr_cache` below
+to `$H/.pr-loop/<child>/$pr_number` (with `dry-run/` before `<child>` on a dry run), so no
+file lands in the child. A fresh `pr-fixer` starts in the umbrella, so give each one (and the
+combined escalation worker) `checkout`, the absolute path of the child checkout, with the
+role file and `round_dir` as absolute paths. A shell may return to the umbrella between calls:
+use `git -C "<checkout>"` or `cd "<checkout>" &&` every time. Run the size check as
+`HARNESS_DIR="$H" sh "$H/tools/change-size.sh"`, or it misses the umbrella's budgets.
+
 ## Dry run — EVERY mutation is suppressed (E99-F170)
 
 `HARNESS_DRY_RUN=1` is a rehearsal: it may READ anything (`gh pr view`, `gh api` GETs,

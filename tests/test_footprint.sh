@@ -366,6 +366,81 @@ printf '  inst:\n    path: ./inst\n    footprint: installed\n' >> "$U/umbrella.m
 fp detach inst >/dev/null 2>&1
 check "detach flips an installed entry to none" '[ "$(fp list | grep "^inst" | cut -f2)" = none ] && [ "$(grep -c "footprint:" "$U/umbrella.manifest.yaml")" = "$(grep -c "^  [a-z]*:$" "$U/umbrella.manifest.yaml")" ]'
 
+# ── open children (E99-F201): nothing installed, no guards ────────────────────────────
+OP="$T/umbopen"; mkdir -p "$OP"; mkchild "$OP/svc"
+sh "$R/harness-install.sh" --umbrella "$OP" --footprint=open --dry-run </dev/null >"$T/odry.log" 2>&1
+check "dry run says an open child gets nothing" 'grep -q "would install nothing (footprint: open) + add manifest entry:  svc" "$T/odry.log"'
+cascade "$OP" --footprint=open
+check "--footprint=open marks a new child open" 'grep -A2 "^  svc:" "$OP/umbrella.manifest.yaml" | grep -q "footprint: open"'
+check "the cascade writes nothing into an open child" '[ -z "$(ls -A "$OP/svc" | grep -v "^\.git$")" ] && [ ! -e "$OP/svc/.git/hooks/pre-push" ] && [ ! -e "$OP/svc/.git/hooks/commit-msg" ]'
+check "an umbrella with only open children gets no Claude Code hook" '! grep -q claude-hook "$OP/.claude/settings.json" 2>/dev/null'
+ofp() { python3 "$FP" --harness "$OP/.harness" "$@"; }
+check "audit reports an open child clean, and adds no hook" 'ofp audit | grep -q "open child svc: no harness files, no guards" && [ ! -e "$OP/svc/.git/hooks/pre-push" ] && ! grep -q claude-hook "$OP/.claude/settings.json" 2>/dev/null'
+check "which does not name an open child, so the PR loop preflight lets it through" '! ofp which "$OP/svc" >/dev/null'
+printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":"gh pr create --title \\"E01-F02 x\\" --label needs-human"}}' "$OP/svc" >"$T/open.json"
+check "the Claude Code hook allows feature ids and labels in an open child" 'ofp claude-hook <"$T/open.json"'
+python3 - "$OP/umbrella.manifest.yaml" none <<'PY'
+import re, sys
+p, v = sys.argv[1:]; s = open(p).read()
+open(p, "w").write(re.sub(r"footprint: \w+", "footprint: " + v, s))
+PY
+check "control: the same command is refused once the child is none" '! ofp claude-hook <"$T/open.json" 2>/dev/null'
+ofp setup svc >/dev/null
+check "control: the guard refuses a feature id while the child is none" '! git -C "$OP/svc" commit -q --allow-empty -m "E01-F02: x" 2>/dev/null'
+python3 - "$OP/umbrella.manifest.yaml" open <<'PY'
+import re, sys
+p, v = sys.argv[1:]; s = open(p).read()
+open(p, "w").write(re.sub(r"footprint: \w+", "footprint: " + v, s))
+PY
+check "a leftover guard stands down once the child is open" 'git -C "$OP/svc" commit -q --allow-empty -m "E01-F02: x"'
+mkchild "$OP/left"
+mkdir -p "$OP/left/.harness/agents" "$OP/left/.harness/state" "$OP/left/.agents/skills/sdd-next/agents" "$OP/left/.agents/skills/mine/agents"
+echo 0.1.0 > "$OP/left/.harness/.harness-version"; echo body > "$OP/left/.harness/agents/builder.md"
+echo '{}' > "$OP/left/.harness/state/tasks.json"
+printf 'policy:\n  allow_implicit_invocation: false\n' > "$OP/left/.agents/skills/sdd-next/agents/openai.yaml"
+cp "$OP/left/.agents/skills/sdd-next/agents/openai.yaml" "$OP/left/.agents/skills/mine/agents/openai.yaml"
+echo 'Read `.harness/AGENTS.md`.' > "$OP/left/.agents/skills/sdd-next/SKILL.md"
+# the repo's own skill under our name pattern, and a harness skill with a customised policy
+mkdir -p "$OP/left/.agents/skills/sdd-custom/agents" "$OP/left/.agents/skills/sdd-new/agents"
+echo 'Our own release steps.' > "$OP/left/.agents/skills/sdd-custom/SKILL.md"
+cp "$OP/left/.agents/skills/sdd-next/agents/openai.yaml" "$OP/left/.agents/skills/sdd-custom/agents/openai.yaml"
+echo 'Read `.harness/AGENTS.md`.' > "$OP/left/.agents/skills/sdd-new/SKILL.md"
+printf 'policy:\n  allow_implicit_invocation: true\n' > "$OP/left/.agents/skills/sdd-new/agents/openai.yaml"
+printf '  left:\n    path: ./left\n    footprint: open\n' >> "$OP/umbrella.manifest.yaml"
+ofp setup left >/dev/null
+check "setup cleans an untracked install out of an open child and keeps its board" '[ ! -e "$OP/left/.harness/agents/builder.md" ] && [ -f "$OP/left/.harness/state/tasks.json" ]'
+check "cleanup takes a harness skill's openai.yaml and keeps the repo's own" '[ ! -e "$OP/left/.agents/skills/sdd-next" ] && [ -f "$OP/left/.agents/skills/mine/agents/openai.yaml" ]'
+mkchild "$OP/inst"
+mkdir -p "$OP/inst/.harness/state"; echo v > "$OP/inst/.harness/x.md"; echo '{"mine":1}' > "$OP/inst/.harness/state/tasks.json"
+git -C "$OP/inst" add -A; git -C "$OP/inst" commit -q -m "Add tooling"
+printf '  inst:\n    path: ./inst\n    footprint: installed\n' >> "$OP/umbrella.manifest.yaml"
+ofp detach --footprint=bogus inst >/dev/null 2>&1; rc=$?
+check "detach refuses an unknown footprint" '[ "$rc" = 2 ] && [ -f "$OP/inst/.harness/x.md" ]'
+ofp detach --footprint=open inst >"$T/odet.log" 2>&1; rc=$?
+check "detach --footprint=open removes the install and marks the child open" '[ "$rc" = 0 ] && [ -z "$(git -C "$OP/inst" ls-files .harness)" ] && [ "$(ofp list | grep "^inst" | cut -f2)" = open ] && [ ! -e "$OP/inst/.git/hooks/pre-push" ]'
+check "detach --footprint=open still copies the board to the umbrella" 'grep -q mine "$OP/.harness/detached/inst/state/tasks.json"'
+check "detach --footprint=open says the PR-loop settings change hands" 'grep -q "PR-loop settings" "$T/odet.log"'
+# a real install, detached: nothing the harness wrote stays behind
+mkchild "$OP/full"; sh "$R/harness-install.sh" --agents=all "$OP/full" </dev/null >/dev/null 2>&1
+git -C "$OP/full" add -A; git -C "$OP/full" commit -q -m "Add tooling"
+printf '  full:\n    path: ./full\n    footprint: open\n' >> "$OP/umbrella.manifest.yaml"
+check "control: the real install tracks a skill openai.yaml" 'git -C "$OP/full" ls-files | grep -q "openai.yaml"'
+ofp detach full >/dev/null 2>&1
+check "detach leaves only .gitignore of a real install" '[ "$(git -C "$OP/full" ls-files)" = .gitignore ]'
+check "cleanup keeps the policy of the repo's own sdd-* skill" '[ -f "$OP/left/.agents/skills/sdd-custom/agents/openai.yaml" ] && [ -f "$OP/left/.agents/skills/sdd-custom/SKILL.md" ]'
+check "cleanup keeps a customised policy" '[ -f "$OP/left/.agents/skills/sdd-new/agents/openai.yaml" ] && [ ! -e "$OP/left/.agents/skills/sdd-new/SKILL.md" ]'
+for f in "$R/.claude/commands/sdd-pr-loop.md" "$R/.agents/skills/sdd-pr-loop/SKILL.md" "$R/.opencode/command/sdd-pr-loop.md"; do
+  check "the PR-loop runbook covers open children (${f#"$R"/})" 'grep -q "footprint: open" "$f" && grep -q "give each one (and the" "$f" && grep -q "\`checkout\`, the absolute path" "$f"'
+done
+check "pr-fixer accepts a checkout and names it in every command" 'grep -q "^- \`checkout\` — optional" "$R/agents/pr-fixer.md" && grep -q "start \*\*every\*\* command with" "$R/agents/pr-fixer.md" && grep -q "git -C \"<checkout>\" add" "$R/agents/pr-fixer.md"'
+check "the role prompts name open children" 'grep -q "Open children (\`footprint: open\`)" "$R/agents/orchestrator.md" && grep -q "footprint: open" "$R/agents/builder.md" && grep -q "footprint: open" "$R/agents/reviewer.md"'
+mkchild "$OP/old2"; mkdir -p "$OP/old2/.harness"; echo v > "$OP/old2/.harness/x.md"
+git -C "$OP/old2" add -A; git -C "$OP/old2" commit -q -m "Add tooling"
+printf '  old2:\n    path: ./old2\n    footprint: open\n' >> "$OP/umbrella.manifest.yaml"
+check "audit reports a committed old install in an open child" 'ofp audit | grep -q "open child old2: 1 committed harness file"'
+ofp detach old2 >/dev/null 2>&1
+check "plain detach keeps an open entry open" '[ "$(ofp list | grep "^old2" | cut -f2)" = open ]'
+
 # ── test-gate --child ────────────────────────────────────────────────────────────────
 python3 - "$U/umbrella.manifest.yaml" <<'PY'
 import re, sys

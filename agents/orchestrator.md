@@ -878,6 +878,12 @@ When the selected feature has `slices[]`, drive it slice by slice:
      Open the PR, persist its URL into the slice `pr`, and hand back: the child's own
      people review it in their normal way.
 
+   **Open children (`footprint: open`).** Your own repo, with no install in it. Follow "No
+   child state" and "Tests from the manifest" above. Nothing is hidden, so feature ids,
+   labels and normal PR text are fine, no guard runs there, and `/sdd-pr-loop` works as
+   usual: run it from the child's checkout with the umbrella's harness files, as its runbook
+   says. Its settings, `auto_merge` included, are the umbrella's `pr_loop` block.
+
    **Telemetry (best-effort).** Each dispatched slice gets a `slice-dispatch` phase
    record carrying the slice id in its `slice` field (`phase:"slice-dispatch"`), with
    `start`/`end`/`duration_s` spanning the dispatch — appended like any other phase

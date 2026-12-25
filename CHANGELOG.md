@@ -4,6 +4,22 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
+## [0.123.0] — 2026-12-25
+
+### Added — open umbrella children (E99-F201)
+- **`footprint: open`** for a child you own that should hold no harness copy. Like `none`,
+  nothing is installed and its commands come from the manifest. Unlike `none`, there are no
+  guards: feature ids, labels and `/sdd-pr-loop` work there. The loop takes its config, tools
+  and round cache from the umbrella.
+- **`footprint.py detach --footprint=open <child>`** moves an installed child over. Plain
+  `detach` keeps an `open` entry `open`, and still marks any other entry `none`.
+- **`pr-fixer`** takes an optional `checkout`, so a fixer started in the umbrella edits and
+  commits in the child.
+- **Fixed:** `detach`, `setup` and the audit missed the generated
+  `.agents/skills/sdd-*/agents/openai.yaml` and `.pi/prompts/sdd-*.md` files and left them
+  in the child.
+- Existing entries and the default for new children (`none`) are unchanged.
+
 ## [0.122.0] — 2026-12-23
 
 ### Changed — the Codex watcher asks again once (E99-F200)
