@@ -2,7 +2,7 @@
 # harness-install.sh — install or upgrade the agent harness into a target repo.
 #
 #   ./harness-install.sh [--agents=<csv>] [--builder-backend=<value>] [--pr-loop=<true|false>] [--with-opencode-parallel=<true|false>] [--pi-deps=<check|install|skip>] [--thin|--standalone] <target-repo-path>
-#   ./harness-install.sh --umbrella <umbrella-dir> [--footprint=<none|installed>] [--shared-repo] [--recursive] [--thin] [--dry-run|--list]
+#   ./harness-install.sh --umbrella <umbrella-dir> [--footprint=<none|open|installed>] [--shared-repo] [--recursive] [--thin] [--dry-run|--list]
 #   ./harness-install.sh --umbrella <umbrella-dir> --from-manifest <file> [--shared-repo] [--dry-run]
 #   ./harness-install.sh --self          # regenerate the SOURCE repo's own glue (E26-F01)
 #
@@ -113,9 +113,11 @@
 #                 a later explicit --thin run converts the target again.
 #
 # Child footprint (E99-F196, umbrella mode only; the umbrella agent doc, "Invisible
-# children"): each manifest entry carries `footprint: none` or `footprint: installed`.
+# children"): each manifest entry carries `footprint: none`, `open` or `installed`.
 # A `none` child gets NOTHING installed or committed: the cascade only writes its local guard
-# hooks (.git/hooks, never committed) and removes untracked harness leftovers. An entry with
+# hooks (.git/hooks, never committed) and removes untracked harness leftovers.
+# An `open` child (E99-F201) is your own repo: nothing installed either, but no guards, so
+# feature ids and the PR loop stay allowed there. An entry with
 # no footprint key is `installed`, so existing umbrellas are unchanged. A NEW entry takes
 # --footprint=<value>, else HARNESS_DEFAULT_FOOTPRINT, else `none` — except a child that
 # already holds an install, which stays `installed` (its files are already visible; removing
@@ -7792,6 +7794,13 @@ posts twice, and never under `HARNESS_DRY_RUN=1`. Do not post another one by han
 Round cache: `.harness/.pr-loop/<pr>/round-<n>/` — gitignored and best-effort; if it is
 missing or corrupt, reconstruct it from the `gh` API.
 
+**Umbrella child marked `footprint: open`** (E99-F201). That repo holds no harness of its own,
+so take everything this runbook names from the UMBRELLA's harness directory, by absolute path
+(call it `$H`): the config, the tools and the `pr-fixer` role file. Run the commands
+from the child's checkout, so `gh` and `git` act on the child's PR, and set `pr_cache` below
+to `$H/.pr-loop/<child>/$pr_number` (with `dry-run/` before `<child>` on a dry run), so no
+file lands in the child. Give each `pr-fixer` those absolute paths too.
+
 ## Dry run — EVERY mutation is suppressed (E99-F170)
 
 `HARNESS_DRY_RUN=1` is a rehearsal: it may READ anything (`gh pr view`, `gh api` GETs,
@@ -10583,7 +10592,7 @@ manifest_upsert() {
   # them to newlines (a value with real newlines would error "newline in string").
   _blk='  '"$_name"':\n    path: ./'"$_name"
   # E99-F196: a `none` child keeps nothing of the harness; its commands live HERE.
-  [ -z "$_fp" ] || _blk="$_blk"'\n    footprint: '"$_fp"'           # none: nothing installed in the child; installed: full child install'
+  [ -z "$_fp" ] || _blk="$_blk"'\n    footprint: '"$_fp"'           # none: nothing installed, guarded; open: nothing installed, no guards; installed: full child install'
   _blk="$_blk"'\n    init: ./init.sh         # TODO: confirm child init\n    test_command: ""        # TODO: set during bootstrap\n    delegate_cmd: ""        # TODO: wire executor'
   # Insert the entry INSIDE the repos: mapping — immediately before the next top-level
   # key after `repos:` (a column-0, non-comment, non-blank line), or at EOF when
@@ -11129,8 +11138,8 @@ if [ -n "$FROM_MANIFEST" ]; then
 fi
 
 case "$FOOTPRINT_DEFAULT" in
-  none|installed) : ;;
-  *) die "--footprint / HARNESS_DEFAULT_FOOTPRINT must be none or installed (got '$FOOTPRINT_DEFAULT')" ;;
+  none|open|installed) : ;;
+  *) die "--footprint / HARNESS_DEFAULT_FOOTPRINT must be none, open or installed (got '$FOOTPRINT_DEFAULT')" ;;
 esac
 
 # ── single-target mode (no --umbrella): behave exactly as before ──────────────
@@ -11311,6 +11320,8 @@ if [ "$DRY_RUN" = 1 ]; then
     fi
     if [ "$_dfp" = none ]; then
       echo "  would add guard hooks only (footprint: none, nothing installed)$_dnew:  $name"
+    elif [ "$_dfp" = open ]; then
+      echo "  would install nothing (footprint: open)$_dnew:  $name"
     else
       echo "  would install$_dnew:  $name"
     fi
@@ -11430,7 +11441,7 @@ fi
 
 found_any=0
 INSTALLED_CHILDREN=""   # newline-separated names of children actually installed (for --shared-repo)
-INVISIBLE_CHILDREN=""   # E99-F196: footprint none — nothing installed, never audited for landing
+INVISIBLE_CHILDREN=""   # footprint none or open (E99-F196, E99-F201) — nothing installed, never audited for landing
 for child in "$UMB"/*/; do
   # the literal glob (no matches) yields the pattern itself — guard it.
   [ -d "$child" ] || continue
@@ -11470,16 +11481,16 @@ for child in "$UMB"/*/; do
     manifest_upsert "$MANIFEST" "$name" "$_cfp"
   fi
   case "$_cfp" in
-    none|installed) : ;;
-    *) die "umbrella manifest entry '$name' has footprint '$_cfp' — use none or installed" ;;
+    none|open|installed) : ;;
+    *) die "umbrella manifest entry '$name' has footprint '$_cfp' — use none, open or installed" ;;
   esac
-  if [ "$_cfp" = none ]; then
-    info "child '$name': footprint none — nothing installed or committed there; its commands live in $MANIFEST"
+  if [ "$_cfp" = none ] || [ "$_cfp" = open ]; then
+    info "child '$name': footprint $_cfp — nothing installed or committed there; its commands live in $MANIFEST"
     if command -v python3 >/dev/null 2>&1; then
       python3 "$UMB/.harness/tools/footprint.py" setup "$name" \
         || echo "⚠️  child '$name': footprint setup failed — run: python3 $UMB/.harness/tools/footprint.py setup $name"
     else
-      echo "⚠️  child '$name': python3 not found — the local guard hooks were NOT installed"
+      echo "⚠️  child '$name': python3 not found — its footprint setup (cleanup, guard hooks) was skipped"
     fi
     INVISIBLE_CHILDREN="$INVISIBLE_CHILDREN$name
 "

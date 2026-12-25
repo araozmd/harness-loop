@@ -1808,6 +1808,15 @@
           "autonomous": true,
           "depends_on": [],
           "spec_path": "specs/epics/E99-maintenance/F200-codex-retrigger/"
+        },
+        {
+          "id": "E99-F201",
+          "title": "Umbrella children can drop their install and keep feature ids and the PR loop (footprint: open)",
+          "status": "in-review",
+          "sdd": false,
+          "autonomous": true,
+          "depends_on": [],
+          "spec_path": "specs/epics/E99-maintenance/F201-open-footprint/"
         }
       ]
     },
