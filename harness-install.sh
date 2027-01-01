@@ -6924,8 +6924,8 @@ Act as the **Orchestrator** (`.harness/agents/orchestrator.md`).
      spawn **builder** with the specs, then `in-review`. (A `spec-ready` feature
      *without* `autonomous:true` is parked at the human gate — not actionable.)
    - `in-progress` → spawn **builder** with the approved specs only, then `in-review`.
-   - `in-review` → run `.harness/tools/review-lane.py <id>`: `codex` → open the PR and let Codex
-     review it, `internal` → spawn **reviewer**; approve → open the PR and LEAVE it `in-review`
+   - `in-review` → run `.harness/tools/review-lane.py <id>`: `codex` → open the PR (or
+     resume the one already open) and let Codex review it, `internal` → spawn **reviewer**; approve → open the PR and LEAVE it `in-review`
      (`done` is written only after the work merges — see `.harness/agents/orchestrator.md`
      “Writing `done`”), reject → back to `in-progress`.
    (In Antigravity, define role subagents dynamically with `define_subagent` using canonical `.harness/agents/<role>.md` prompts and `enable_write_tools=True`, dispatching via `invoke_subagent` to maintain role context hygiene.)
@@ -9189,6 +9189,7 @@ Apply the `needs-human` label, post the **same handover summary** block (so the 
 exactly which workers tried and where they got stuck) — both through `mut`, so a dry run
 does neither — and return failure. Reached by: the
 `max_rounds` cap, a watcher timeout (exit `2`), an unresolved non-Codex thread, a merge that would not land,
+a Codex-only PR that now needs the internal Reviewer (E99-F202 — say so),
 required CI that is red or still pending at the ceiling (E99-F171 — say which required
 checks, from `ci_required_gate`'s output; never the "all gates green" header), and a
 queued merge that did not land (post receipt `11`, #256 — the loop always attempts the cancel

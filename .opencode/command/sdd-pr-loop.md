@@ -1441,6 +1441,7 @@ Apply the `needs-human` label, post the **same handover summary** block (so the 
 exactly which workers tried and where they got stuck) — both through `mut`, so a dry run
 does neither — and return failure. Reached by: the
 `max_rounds` cap, a watcher timeout (exit `2`), an unresolved non-Codex thread, a merge that would not land,
+a Codex-only PR that now needs the internal Reviewer (E99-F202 — say so),
 required CI that is red or still pending at the ceiling (E99-F171 — say which required
 checks, from `ci_required_gate`'s output; never the "all gates green" header), and a
 queued merge that did not land (post receipt `11`, #256 — the loop always attempts the cancel

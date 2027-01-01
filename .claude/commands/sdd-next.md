@@ -17,8 +17,8 @@ Act as the **Orchestrator** (`agents/orchestrator.md`).
      spawn **builder** with the specs, then `in-review`. (A `spec-ready` feature
      *without* `autonomous:true` is parked at the human gate — not actionable.)
    - `in-progress` → spawn **builder** with the approved specs only, then `in-review`.
-   - `in-review` → run `tools/review-lane.py <id>`: `codex` → open the PR and let Codex
-     review it, `internal` → spawn **reviewer**; approve → open the PR and LEAVE it `in-review`
+   - `in-review` → run `tools/review-lane.py <id>`: `codex` → open the PR (or
+     resume the one already open) and let Codex review it, `internal` → spawn **reviewer**; approve → open the PR and LEAVE it `in-review`
      (`done` is written only after the work merges — see `agents/orchestrator.md`
      “Writing `done`”), reject → back to `in-progress`.
    (In Antigravity, define role subagents dynamically with `define_subagent` using canonical `agents/<role>.md` prompts and `enable_write_tools=True`, dispatching via `invoke_subagent` to maintain role context hygiene.)
