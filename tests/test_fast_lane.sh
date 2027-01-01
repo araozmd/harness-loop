@@ -171,6 +171,7 @@ section() { awk -v h="$2" '/^##+ /{k=(index($0,h)>0);next} k' "$1" | tr '\n' ' '
 check "the orchestrator asks review-lane in its own section" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -q "review-lane.py\" <id>"'
 check "the codex lane runs the gate on the branch's own tree" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "test-gate.py\" +--root \"<the tree the branch lives in>\""'
 check "the codex lane checks drift in the branch's own tree" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "cd \"<the tree the branch +lives in>\" && sh \"[^\"]*/test-drift-check.sh\""'
+check "the codex lane runs init, lint and typecheck too" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "same tree also run +.\./init\.sh. and the configured .verification\.lint_command. and .typecheck_command."'
 check "a silent Codex falls back to the Reviewer" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "Codex never answers[^.]*\*\*no\*\* review: +spawn the Reviewer"'
 check "the PR loop asks for the lane again before both endings" 'section "$ROOT/.claude/commands/sdd-pr-loop.md" "Ready to merge" | grep -qE "A Codex-only PR checks its lane first.*Required CI gates BOTH"'
 # lane_still_codex, run as shipped, with gh and the tool stubbed.

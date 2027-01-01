@@ -504,10 +504,12 @@ python3 "$HARNESS_DIR/tools/review-lane.py" <id> --repo "<the tree the branch li
   1. Run the full gate yourself on the branch's tree, `python3 "$HARNESS_DIR/tools/test-gate.py"
      --root "<the tree the branch lives in>"`. Without `--root` it tests the tree the tool lives
      in, which for a worker is the primary checkout. For an umbrella child, run it from the
-     child's worktree with `--child <repo>` instead. Then run the Reviewer's test-drift check
+     child's worktree with `--child <repo>` instead. The gate runs only the tests, so in that same tree also run
+     `./init.sh` and the configured `verification.lint_command` and `typecheck_command`, as the
+     Reviewer would. Then run the Reviewer's test-drift check
      (`agents/reviewer.md`), which reads the directory it runs in: `cd "<the tree the branch
      lives in>" && sh "$HARNESS_DIR/tools/test-drift-check.sh" <base> --tasks-md
-     "$HARNESS_DIR/progress/inbox/<id>.md"`. Red or unwaived drift → back to `in-progress`.
+     "$HARNESS_DIR/progress/inbox/<id>.md"`. Anything red, or unwaived drift → back to `in-progress`.
   2. Do the pre-PR handoff below, put the line `Review lane: codex (<id>)` in the PR body, open
      the PR, and run `/sdd-pr-loop`. A merge needs the loop's `merge` verdict on the head
      commit. Do not park it with `await-merge` yet: that park says "approved". Park it only
