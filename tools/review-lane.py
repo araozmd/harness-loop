@@ -47,7 +47,7 @@ STEMS = ("authenticat", "authoriz", "authoris", "encrypt", "decrypt", "password"
 # Files that decide how a change is reviewed: editing one never skips the Reviewer.
 REVIEW_RULES = re.compile(r"(^|/)(harness\.config\.yaml|harness-install\.sh"
                           r"|tools/(review-lane\.py|pr-gate\.sh|test-gate\.py|wait-for-codex\.sh)"
-                          r"|agents/(reviewer|orchestrator)\.md|CODEOWNERS)$")
+                          r"|agents/(reviewer|orchestrator)\.(md|toml)|sdd-(pr-loop|next)(\.md|/SKILL\.md)|CODEOWNERS)$")
 TEST = re.compile(r"(^|/)(tests?|__tests__|spec|e2e|fixtures?)/|[._-](test|spec)\.[^/]+$|(^|/)test_[^/]+$")
 
 def harness_dir():

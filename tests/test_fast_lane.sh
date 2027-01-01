@@ -49,6 +49,11 @@ check "the env override turns Codex off" '[ "$(HARNESS_PR_LOOP_ENABLED=false lan
 check "a base that does not resolve is internal" '[ "$(lane E99-F01 --base nope)" = internal ]'
 check "a bad id is a usage error" 'lane nonsense >/dev/null; [ $? -eq 4 ]'
 
+for f in .claude/commands/sdd-pr-loop.md .agents/skills/sdd-pr-loop/SKILL.md .opencode/command/sdd-next.md .codex/agents/reviewer.toml; do
+  fresh "$f" 2
+  check "$f decides how changes are reviewed" '[ "$(lane E99-F01)" = internal ] && grep -q "decides how changes are reviewed" "$T/why"'
+done
+
 # on_main: commit the config to the base, so it is not itself part of the change
 on_main() { git add -A; git commit -qm config; git branch -qf main; fresh src/author.ts 20; }
 fresh; config false; on_main
