@@ -153,6 +153,10 @@ def changes(repo, base):
             continue
     else:
         raise OSError("no base to measure against")
+    # A submodule bump is one line here and any amount of code there.
+    raw = git(repo, "diff", "--raw", "--no-renames", "--ignore-submodules=none", start, "HEAD")
+    if re.search(r"^:(160000 |\d+ 160000 )", raw, re.M):
+        raise OSError("a submodule pointer changed, so its size is unknown")
     out = []
     # --no-renames: a file moved OUT of a risky folder must still show its old path.
     for row in git(repo, "diff", "--numstat", "--no-renames", "-z", start, "HEAD").split("\0"):

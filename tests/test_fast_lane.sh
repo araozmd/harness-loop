@@ -47,6 +47,12 @@ check "a sliced feature is internal" '[ "$(lane E99-F04)" = internal ]'
 check "a row that is not on the board is internal" '[ "$(lane E99-F77)" = internal ]'
 check "the env override turns Codex off" '[ "$(HARNESS_PR_LOOP_ENABLED=false lane E99-F01)" = internal ]'
 check "a base that does not resolve is internal" '[ "$(lane E99-F01 --base nope)" = internal ]'
+sub="$(git rev-parse HEAD)"
+git update-index --add --cacheinfo "160000,$sub,vendor/lib"; git commit -qm "add a submodule"; mkdir -p vendor/lib
+check "a submodule added is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "submodule pointer" "$T/why"'
+git branch -qf main; git update-index --cacheinfo "160000,$(git rev-parse HEAD),vendor/lib"; git commit -qm bump
+check "a submodule bump is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "submodule pointer" "$T/why"'
+git branch -qf main "$sub~1"; fresh src/author.ts 20
 check "a bad id is a usage error" 'lane nonsense >/dev/null; [ $? -eq 4 ]'
 
 for f in .claude/commands/sdd-pr-loop.md .agents/skills/sdd-pr-loop/SKILL.md .opencode/command/sdd-next.md .codex/agents/reviewer.toml; do
@@ -164,6 +170,7 @@ check "a bad id is a usage error" 'les nonsense >/dev/null; [ $? -eq 4 ]'
 section() { awk -v h="$2" '/^##+ /{k=(index($0,h)>0);next} k' "$1" | tr '\n' ' '; }
 check "the orchestrator asks review-lane in its own section" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -q "review-lane.py\" <id>"'
 check "the codex lane runs the gate on the branch's own tree" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "test-gate.py\" +--root \"<the tree the branch lives in>\""'
+check "the codex lane checks drift in the branch's own tree" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "cd \"<the tree the branch +lives in>\" && sh \"[^\"]*/test-drift-check.sh\""'
 check "a silent Codex falls back to the Reviewer" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "Codex never answers[^.]*\*\*no\*\* review: +spawn the Reviewer"'
 check "the PR loop asks for the lane again before both endings" 'section "$ROOT/.claude/commands/sdd-pr-loop.md" "Ready to merge" | grep -qE "A Codex-only PR checks its lane first.*Required CI gates BOTH"'
 # lane_still_codex, run as shipped, with gh and the tool stubbed.
