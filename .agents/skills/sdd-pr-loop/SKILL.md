@@ -869,23 +869,22 @@ section.
 
 **A Codex-only PR checks its lane first** (E99-F202). When the PR body carries the line
 `Review lane: codex (<id>)`, no internal Reviewer saw this change, and that was allowed for the
-diff as it stood before the fix rounds. Before both the hand-back and the merge, with the PR
-branch checked out, ask again:
+diff as it stood before the fix rounds. Both chains below call this, so run them with the PR
+branch checked out:
 
 ```bash
 # lane_still_codex — 0 = no lane line, or the tool still says `codex` for the PR's head.
 lane_still_codex() {
   _ln_body="$(gh pr view "$pr_number" --json body --jq '.body')" || return 1
+  printf '%s\n' "$_ln_body" | grep -q '^Review lane: codex' || return 0
   _ln_id="$(printf '%s\n' "$_ln_body" | sed -n 's/^Review lane: codex (\(E[0-9]*-F[0-9]*\)).*/\1/p' | head -1)"
-  case "$_ln_body" in *"Review lane: codex"*) ;; *) return 0 ;; esac
   [ -n "$_ln_id" ] || return 1
   [ "$(git rev-parse HEAD)" = "$(gh pr view "$pr_number" --json headRefOid --jq '.headRefOid')" ] || return 1
   [ "$(python3 tools/review-lane.py "$_ln_id")" = codex ]
 }
 ```
 
-Non-zero ⇒ do not merge and do not hand back as green. Stop and report that the PR needs the
-internal Reviewer (`agents/orchestrator.md` → "Which reviewer"). On approval the line becomes
+Non-zero ⇒ neither chain calls the PR green. Report that it needs the internal Reviewer (`agents/orchestrator.md` → "Which reviewer"). On approval the line becomes
 `Review lane: internal`, and a re-run of this command continues from here.
 
 **Required CI gates BOTH terminal paths** (E99-F171). A `merge` verdict says the REVIEW is
@@ -1208,6 +1207,8 @@ elif ! _hb_thr_pre="$(thread_scan)" || ! _hb_fp_pre="$(thread_fingerprint)"; the
   hb_refused=threads
 elif ! ci_required_gate; then
   hb_refused=ci
+elif ! lane_still_codex; then
+  hb_refused=lane
 elif ! sh tools/wait-for-codex.sh merge-verify "$round_dir" "$pr_number" pre; then
   hb_refused=stale
 elif ! _hb_thr_post="$(thread_scan)" \
@@ -1227,6 +1228,12 @@ elif [ "$hb_refused" = ci ]; then
   # Required CI red, or still pending at the ceiling (E99-F171): no green summary and NO
   # marker — the round stays re-enterable so the next run re-checks CI on its cached review.
   echo "sdd-pr-loop: hand-back refused — required CI is not green — needs-human" >&2
+  needs_human_label
+  handback_ok=0      # take the needs-human terminal state and return failure
+elif [ "$hb_refused" = lane ]; then
+  # E99-F202: Codex alone may not clear this change any more. No marker: once the Reviewer
+  # approves and the line says `internal`, the next run re-enters this round.
+  echo "sdd-pr-loop: hand-back refused — this PR needs the internal Reviewer (review-lane) — needs-human" >&2
   needs_human_label
   handback_ok=0      # take the needs-human terminal state and return failure
 elif [ "$hb_refused" = stale ]; then
@@ -1293,6 +1300,10 @@ elif ! sh tools/wait-for-codex.sh merge-verify "$round_dir" "$pr_number" pre; th
   [ "${HARNESS_DRY_RUN:-0}" = "1" ] || echo stale > "$round_dir/disposed"   # next run re-reviews
 elif [ "${merge_ok:-0}" != "1" ]; then
   echo "unresolved non-Codex threads remain — needs-human, not merging" >&2
+elif ! lane_still_codex; then
+  # E99-F202: as in the hand-back above. No marker, so a re-run re-enters this round.
+  echo "sdd-pr-loop: merge refused — this PR needs the internal Reviewer (review-lane) — needs-human" >&2
+  needs_human_label
 elif ! ci_required_gate; then
   # E99-F171: a clean review is not green CI. Asked only once the PR is otherwise
   # eligible (merge_ok), so a thread blocker is never delayed or masked by the CI wait.

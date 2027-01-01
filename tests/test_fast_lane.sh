@@ -123,7 +123,7 @@ check "a bad id is a usage error" 'les nonsense >/dev/null; [ $? -eq 4 ]'
 section() { awk -v h="$2" '/^##+ /{k=(index($0,h)>0);next} k' "$1" | tr '\n' ' '; }
 check "the orchestrator asks review-lane in its own section" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -q "review-lane.py\" <id>"'
 check "a silent Codex falls back to the Reviewer" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "Codex never answers[^.]*\*\*no\*\* review: +spawn the Reviewer"'
-check "the PR loop asks for the lane again before both endings" 'section "$ROOT/.claude/commands/sdd-pr-loop.md" "Ready to merge" | grep -qE "Before both the hand-back and the merge.*Required CI gates BOTH"'
+check "the PR loop asks for the lane again before both endings" 'section "$ROOT/.claude/commands/sdd-pr-loop.md" "Ready to merge" | grep -qE "A Codex-only PR checks its lane first.*Required CI gates BOTH"'
 # lane_still_codex, run as shipped, with gh and the tool stubbed.
 B="$T/bin"; mkdir -p "$B"
 printf '#!/bin/sh\ncase "$*" in *headRefOid*) cat "%s/head" ;; *) cat "%s/body" ;; esac\n' "$T" "$T" > "$B/gh"; chmod +x "$B/gh"
@@ -133,6 +133,8 @@ fresh src/a.ts 5; git rev-parse HEAD > "$T/head"
 echo "Review lane: codex (E99-F01)" > "$T/body"
 check "the re-check passes a change that is still low risk" still
 echo "Review lane: codex" > "$T/body"; check "a lane line with no id fails" '! still'
+check "both chains call the re-check" '[ "$(grep -c "^elif ! lane_still_codex; then" "$ROOT/.claude/commands/sdd-pr-loop.md")" = 2 ]'
+echo "mentions Review lane: codex in a sentence" > "$T/body"; check "a mention is not a lane line" still
 echo "nothing" > "$T/body"; check "a PR with no lane line is not affected" still
 echo "Review lane: codex (E99-F01)" > "$T/body"; echo other > "$T/head"
 check "another head than the one checked out fails" '! still'

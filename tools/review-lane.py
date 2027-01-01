@@ -42,10 +42,11 @@ checkout stripe refund refunds legal terms consent gdpr pii erasure erase retent
 schema schemas sql infra infrastructure terraform cdk cloudformation stack stacks
 deploy deployment deployments workflows
 """.split())
-STEMS = ("authenticat", "authoriz", "encrypt", "decrypt", "password", "credential", "secret",
+STEMS = ("authenticat", "authoriz", "authoris", "encrypt", "decrypt", "password", "credential", "secret",
          "permission", "payment", "billing", "invoice", "subscri", "privacy", "migrat")
 # Files that decide how a change is reviewed: editing one never skips the Reviewer.
-REVIEW_RULES = re.compile(r"(^|/)(harness\.config\.yaml|tools/(review-lane\.py|pr-gate\.sh|test-gate\.py)"
+REVIEW_RULES = re.compile(r"(^|/)(harness\.config\.yaml|harness-install\.sh"
+                          r"|tools/(review-lane\.py|pr-gate\.sh|test-gate\.py|wait-for-codex\.sh)"
                           r"|agents/(reviewer|orchestrator)\.md|CODEOWNERS)$")
 TEST = re.compile(r"(^|/)(tests?|__tests__|spec|e2e|fixtures?)/|[._-](test|spec)\.[^/]+$|(^|/)test_[^/]+$")
 
@@ -64,7 +65,7 @@ def risky(text):
 
 def bookkeeping(hdir):
     """Matches the harness's own records: the board, progress notes, and the release files."""
-    own = r"\.harness/" if os.path.basename(hdir) == ".harness" else ""
+    own = r"\.harness/" if os.path.basename(os.path.abspath(hdir)) == ".harness" else ""
     return re.compile(r"^%s(progress/|state/tasks\.json$)|^(CHANGELOG\.md|VERSION)$" % own)
 
 

@@ -505,8 +505,11 @@ python3 "$HARNESS_DIR/tools/review-lane.py" <id> --repo "<the tree the branch li
      Reviewer's test-drift check (`agents/reviewer.md`). Red or unwaived drift → back to
      `in-progress`.
   2. Do the pre-PR handoff below, put the line `Review lane: codex (<id>)` in the PR body, open
-     the PR, park it with `await-merge`, and run `/sdd-pr-loop`. A merge needs the loop's
-     `merge` verdict on the head commit.
+     the PR, and run `/sdd-pr-loop`. A merge needs the loop's `merge` verdict on the head
+     commit. Do not park it with `await-merge` yet: that park says "approved". Park it only
+     once the loop has cleared it and the merge is still pending. Until then it stays
+     `in-review`; if a later session finds it there with an open PR, resume the loop on that
+     PR, never open a second one.
   3. If Codex never answers (the watcher's exit 2, 5 or 12), the change has had **no** review:
      spawn the Reviewer.
   4. Before it merges or hands back, `/sdd-pr-loop` sees that line and runs the tool again on
@@ -741,7 +744,7 @@ the budget exists to surface, and the PR body is where the next reader will look
 Reviewer records the same tier and decision in its verdict (`agents/reviewer.md` → "Change-size
 check before the PR handoff"); your PR body carries it forward.
 
-**After the Reviewer approves (or the lane is `codex`) and the PR is open, park the feature as awaiting its
+**After the Reviewer approves and the PR is open, park the feature as awaiting its
 merge** (E99-F130): `python3 tools/tasks-lock.py await-merge <id> --pr <n>`. An approved
 feature left at `in-review` is re-routed to a Reviewer every session; the merge park
 reports `awaiting-merge` instead, and `set-status <id> done --evidence <merge-ref>`
