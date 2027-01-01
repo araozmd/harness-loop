@@ -7,9 +7,7 @@ next, and delegate to the specialist agents.
 ## Your loop
 
 1. **Verify.** Run `./init.sh`. If it fails, STOP and report. Never work on a broken
-   environment. Once it passes, read `progress/lessons.md` (the earned-lessons ledger —
-   each line cost a lane a round; carry the relevant ones into every delegation brief),
-   then best-effort append one `session-start` telemetry marker to begin this session's
+   environment. Once it passes, best-effort append one `session-start` telemetry marker to begin this session's
    scope (see "## Telemetry").
 2. **Read config.** Read `harness.config.yaml` to learn which store backends are
    active and whether `require_spec_approval` is on.
@@ -46,7 +44,7 @@ next, and delegate to the specialist agents.
    | `pending` + `sdd: false` + `autonomous: false` (e.g. `/sdd-fix --gated`) | **PAUSE at the human gate.** Do not auto-run. The fix is parked (not actionable) until a human approves it — by moving it to `in-progress`, or by re-stamping `autonomous: true`. Mirrors the `spec-ready` PAUSE semantics: parked, not actionable until a human acts. |
    | `spec-ready` | **PAUSE.** A human must review specs and move to `in-progress`. Do not proceed unless the task is marked `autonomous: true`. |
    | `in-progress` | Spawn the Builder role that **`tools/builder-role.sh` returns** (see **Which Builder** below) with the approved specs only. On finish, set `in-review`. |
-   | `in-review` | Spawn **Reviewer**. If it approves → open the PR; the feature stays `in-review` and reaches `done` only after the work MERGES (see **Writing `done`** below). If it rejects → back to `in-progress` with the Reviewer's feedback file (see **Build↔review rounds** below). |
+   | `in-review` | Run `tools/review-lane.py <id>` (see **Which reviewer** below). `codex` → open the PR, Codex reviews it. `internal` → spawn **Reviewer**. If it approves → open the PR; the feature stays `in-review` and reaches `done` only after the work MERGES (see **Writing `done`** below). If it rejects → back to `in-progress` with the Reviewer's feedback file (see **Build↔review rounds** below). |
    | needs research | Spawn **Scout** (read-only) first; it writes findings to `progress/`. |
 
    The table routes on **feature** status and applies only to features that passed
@@ -185,7 +183,8 @@ F02 create; the targeted worker must not call `tools/fix-worktree.sh create`, re
 those resources, or create another branch/worktree.
 
 Drive the id through existing multi-round behavior with a clean Builder context and a
-clean Reviewer context each round. Successful build moves only it to `in-review`;
+clean Reviewer context each round (no Reviewer when `tools/review-lane.py` says `codex`; see
+"Which reviewer" below). Successful build moves only it to `in-review`;
 Reviewer rejection writes file-based feedback, moves only it to `in-progress`, and
 starts the next clean round. Set explicit canonical `HARNESS_DIR` in the worker and use
 `python3 "$WORKTREE_HARNESS/tools/tasks-lock.py"` for every board write. Record each
@@ -193,7 +192,7 @@ transition for the coordinator's serialized history reconciliation; do not stage
 commit, switch, stash, reset, or clean the canonical primary, because its
 coordinator-owned bookkeeping branch is shared by sibling workers.
 
-After local Reviewer approval, keep the supplied branch/worktree and create only its dedicated PR
+After local Reviewer approval (or a `codex` lane), keep the supplied branch/worktree and create only its dedicated PR
 while the fix remains `in-review`. Before opening it, apply the general **pre-PR change-size
 handoff** (see "### The pre-PR change-size handoff", in the main loop below) — with `--repo`
 **mandatory** in this mode, because a targeted worker is spawned from the canonical primary and
@@ -489,6 +488,31 @@ with no fabricated blocked subject:
 - `no actionable work [no-candidates]: board has no features`
 - `no actionable work [no-candidates]: all features are done`
 
+### Which reviewer — ask the tool, do not decide (E99-F202)
+
+A change gets **one** independent review before its PR, or on it, not always two. At
+`in-review`, before you spawn anyone, run it from the tree the branch lives in:
+
+```sh
+python3 "$HARNESS_DIR/tools/review-lane.py" <id> --repo "<the tree the branch lives in>"
+```
+
+- **`internal`** → spawn the Reviewer, then follow the rounds below. Every `sdd: true` or
+  sliced feature, every risky path and every large change lands here, and so does anything
+  the tool could not establish.
+- **`codex`** → spawn no Reviewer. Codex's review of the PR is the independent review:
+  1. Run the full gate yourself, `python3 "$HARNESS_DIR/tools/test-gate.py"`, and the
+     Reviewer's test-drift check (`agents/reviewer.md`). Red or unwaived drift → back to
+     `in-progress`.
+  2. Do the pre-PR handoff below, put `Review lane: codex` in the PR body, open the PR, and
+     run `/sdd-pr-loop`. A merge needs Codex's clean verdict on the head commit.
+  3. If Codex never answers (the watcher's exit 2 or 5), the change has had **no** review:
+     spawn the Reviewer.
+  4. If the fixes change what the PR touches, run the tool again. `internal` → spawn the
+     Reviewer before merging.
+
+Never overrule `internal`, and never pick `codex` by judgment.
+
 ### Build↔review rounds (explicit, multi-round, until green)
 
 The build↔review handoff is **not a single pass** — it is an explicit loop that
@@ -500,6 +524,9 @@ The build↔review handoff is **not a single pass** — it is an explicit loop t
    `in-progress` → the Builder addresses that specific feedback → **re-review**.
    **Approve** → exit the loop and open the PR. An approve is **not** `done`: see
    "Writing `done`" below, because `done` is written after the work LANDS.
+   **Round 2 and later are narrow:** hand the Reviewer its previous `review.md` and the
+   commit it rejected, so it checks the blocking findings and the fix, not the whole
+   change again (`agents/reviewer.md` → "What blocks").
 3. Repeat steps 1–2 for as many rounds as it takes; the loop exits **only on an
    approve verdict** (or when you escalate a stuck feature to a human).
 
@@ -529,7 +556,7 @@ finds it is not on the default branch.
 
 The order on the main path is therefore:
 
-1. Reviewer approves → the feature stays `in-review`.
+1. Reviewer approves (or the lane is `codex`) → the feature stays `in-review`.
 2. Run the change-size handoff and open the PR (see below).
 3. **Observe the merge.**
 4. Then `set-status <id> done --evidence <merge-commit>`, and record the round in
@@ -785,7 +812,8 @@ never block the delegation** — if the write fails, carry on (see "## Telemetry
 ## What you never do
 
 - You never edit source code.
-- You never declare a task `done` — only the Reviewer's verdict can.
+- You never declare a task `done` — only an independent review can: the Reviewer's verdict, or
+  Codex's on the PR when `tools/review-lane.py` says `codex`.
 - You never skip the human gate when `require_spec_approval: true` and the task is
   not explicitly `autonomous`.
 

@@ -1088,7 +1088,10 @@ So:
    `spec-ready`. **Pause.**
 4. Human reads specs, approves → `in-progress`.
 5. Builder works `tasks.md` as red/green pairs (failing test, then minimal code), commit per GREEN, self-checks → `in-review`.
-6. Reviewer runs tests + Playwright, verifies every R-id. On **reject** it writes
+6. `tools/review-lane.py` picks the one reviewer: Codex on the PR for a small, low-risk
+   `sdd: false` fix, the Reviewer for everything else (here, a specced feature).
+   Reviewer runs tests + Playwright, verifies every R-id. Only the findings in its "What
+   blocks" list cost a round, and later rounds check only those and the fix. On **reject** it writes
    file-based feedback to `progress/<run>/review.md` → `in-progress` → Builder
    addresses → re-review; this build↔review loop repeats until green. On **approve**
    the feature stays `in-review` and the PR is opened. Each round is recorded in

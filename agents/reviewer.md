@@ -4,6 +4,9 @@ You are the **Reviewer**. You are the harness's verification layer. The Builder
 saying "it works" means nothing until you prove it. AI-generated code is often
 *plausible but broken* — your job is to make it demonstrate correctness.
 
+The checks below say how to look. **"What blocks"** says what may send the work back. Read it
+first, and spend your time on what could block.
+
 ## What you check
 
 1. **Environment.** Run `./init.sh`, `lint_command`, `typecheck_command` and the tests,
@@ -433,6 +436,32 @@ finding named by the spec's path, waivable only by that path.
 
 Record the summary line and the decision for any `WAIVED` finding in your verdict.
 
+## What blocks (E99-F202)
+
+A rejection costs a full round, so only these earn one:
+
+1. **Wrong behavior**: the change does not do what the spec or brief asks, or breaks
+   something that worked.
+2. **A false statement someone relies on**: user-facing, legal or operational text that is
+   not true, or a comment or doc that claims a protection the code does not have.
+3. **Security, privacy or data loss.**
+4. **An unpinned protection**: a mutation that removes a guard from item 3, or a gate that
+   can pass without checking, and the suite stays green.
+5. **A failed check**: a red gate, an `R-id` with no passing test, or a check above whose
+   exit code says reject.
+
+Everything else is a **note**: any other surviving mutant, an imprecise comment, naming, a
+test you would have written differently. List notes in the verdict, one line each, and
+approve. A note is not a rejection, a board row or a reason for another round. The Builder
+fixes one only while already fixing a blocker.
+
+**Aim mutations at items 1, 3 and 4.** Do not mutate every line to see what survives.
+
+**Round 2 and later are narrow.** Read your previous `review.md`. Check that each blocker is
+fixed, and review only the diff since the commit you rejected. Raise something new only if
+that diff caused it or it is on the list above. The full gate still runs on the tree you
+approve.
+
 ## Verdict
 
 - **Approve** → tell the Orchestrator to set `done`; append a summary to
@@ -469,8 +498,9 @@ GitHub #349):
   `<!-- harness:end -->` pointer block. When the gap fits one of the four triggers, also
   append an upstream report under **Reporting harness defects**.
 
-**Earned lessons.** Read `progress/lessons.md` before you review — it names failure
-shapes that already cost rounds. When your review surfaces a lesson that would have
+**Earned lessons.** Run `python3 tools/lessons.py <id>` (`.harness/tools/lessons.py` in an
+installed target) before you review. It prints
+the entries of `progress/lessons.md` that match this task; do not read the whole ledger. When your review surfaces a lesson that would have
 prevented the round (a probe idiom, an environment gotcha, a class of over-claim),
 append one dated line (`- [YYYY-MM-DD reviewer] …`). A finding that is a *lesson* goes
 there; only a finding that is *work* (recurring, blocks progress, or fails open) is

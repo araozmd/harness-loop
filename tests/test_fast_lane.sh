@@ -1,0 +1,117 @@
+#!/bin/sh
+# test_fast_lane.sh — E99-F202: tools/review-lane.py, tools/lessons.py and their wiring.
+#
+# The lane may only say `codex` when everything is established, so most rows here take one
+# thing away from a change that IS `codex` and expect `internal`.
+set -u
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
+trap 'exit 1' HUP INT TERM
+export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+unset HARNESS_PR_LOOP_ENABLED HARNESS_DIR 2>/dev/null || :
+git config --global user.email t@example.com
+git config --global user.name t
+git config --global init.defaultBranch main
+fails=0; n=0
+check() { n=$((n + 1)); if eval "$2"; then echo "ok $n - $1"; else fails=$((fails + 1)); echo "not ok $n - $1"; fi; }
+
+R="$T/repo"; mkdir -p "$R/tools" "$R/state" "$R/progress/inbox" "$R/src"
+cp "$ROOT/tools/review-lane.py" "$ROOT/tools/lessons.py" "$R/tools/"
+cat > "$R/state/tasks.json" <<'EOF'
+{"epics": [{"id": "E99", "features": [
+  {"id": "E99-F01", "title": "Calendar header wraps on small screens", "sdd": false},
+  {"id": "E99-F02", "title": "Calendar header wraps on small screens", "sdd": true},
+  {"id": "E99-F03", "title": "Rotate the privacy text", "sdd": false},
+  {"id": "E99-F04", "title": "Calendar header", "sdd": false, "slices": [{"id": "web"}]}
+]}]}
+EOF
+config() { printf 'pr_loop:\n  enabled: %s   # note\nreview:\n  risk_paths:\n%s\n' "$1" "${2:-}" > "$R/harness.config.yaml"; }
+config true
+echo base > "$R/src/author.ts"; echo old > "$R/src/login.ts"
+cd "$R" && git init -q && git add -A && git commit -qm base && git switch -qc work
+lane() { python3 tools/review-lane.py "$@" 2>"$T/why"; }
+# fresh: back to the base, then commit one file of N lines
+fresh() {
+  git reset -q --hard main; git clean -qfd
+  [ $# -eq 0 ] && return
+  mkdir -p "$(dirname "$1")"; seq "$2" > "$1"; git add -A; git commit -qm change
+}
+
+# ── review-lane ──────────────────────────────────────────────────────────────────────────
+fresh src/author.ts 20
+check "a small low-risk sdd:false change is codex (author is not auth)" '[ "$(lane E99-F01)" = codex ]'
+check "a specced feature is internal" '[ "$(lane E99-F02)" = internal ]'
+check "a risky title is internal" '[ "$(lane E99-F03)" = internal ]'
+check "a sliced feature is internal" '[ "$(lane E99-F04)" = internal ]'
+check "a row that is not on the board is internal" '[ "$(lane E99-F77)" = internal ]'
+check "the env override turns Codex off" '[ "$(HARNESS_PR_LOOP_ENABLED=false lane E99-F01)" = internal ]'
+check "a base that does not resolve is internal" '[ "$(lane E99-F01 --base nope)" = internal ]'
+check "a bad id is a usage error" 'lane nonsense >/dev/null; [ $? -eq 4 ]'
+
+config false; git commit -qam c
+check "pr_loop off is internal" '[ "$(lane E99-F01)" = internal ]'
+fresh src/author.ts 20; rm harness.config.yaml
+check "no config is internal" '[ "$(lane E99-F01)" = internal ]'
+
+fresh src/author.ts 20; config true '    - "^src/author"'
+check "review.risk_paths adds a project path" '[ "$(lane E99-F01)" = internal ] && grep -q risk_paths "$T/why"'
+config true '    - "("'
+check "a broken risk pattern is internal" '[ "$(lane E99-F01)" = internal ]'
+printf 'pr_loop:\n  enabled: true\nreview:\n  risk_paths: ["^src"]\n' > harness.config.yaml
+check "an inline risk_paths list is refused, not ignored" '[ "$(lane E99-F01)" = internal ]'
+printf 'pr_loop:\n  enabled: true\n' > harness.config.yaml
+check "no review block is fine" '[ "$(lane E99-F01)" = codex ]'
+
+for p in src/userLogin.ts lib/api-stack.ts src/billing/total.ts db/migrations/1.py; do
+  fresh "$p" 5
+  check "$p is internal" '[ "$(lane E99-F01)" = internal ]'
+done
+fresh; git mv src/login.ts src/plain.ts; git commit -qm move
+check "moving a file out of a risky path is internal" '[ "$(lane E99-F01)" = internal ]'
+fresh src/a.ts 400
+check "400 production lines is codex" '[ "$(lane E99-F01)" = codex ]'
+fresh src/a.ts 401
+check "401 production lines is internal" '[ "$(lane E99-F01)" = internal ]'
+fresh tests/a.test.ts 900
+check "test lines do not count as size" '[ "$(lane E99-F01)" = codex ]'
+fresh progress/note.md 5
+check "a change with nothing to review is internal" '[ "$(lane E99-F01)" = internal ]'
+fresh src/a.ts 5; echo x > src/extra.ts
+check "an uncommitted new file is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "not committed" "$T/why"'
+
+# ── lessons ──────────────────────────────────────────────────────────────────────────────
+fresh
+mkdir -p progress/inbox
+les() { python3 tools/lessons.py "$@" 2>"$T/why"; }
+check "no ledger is not an error" 'les E99-F01 >"$T/o"; [ $? -eq 0 ] && [ ! -s "$T/o" ]'
+{
+  echo "# Earned lessons"; echo "> preamble zebra"; echo
+  echo "- [2026-01-01 a] The zebra parser drops the last stripe"
+  echo "  when the herd is empty."
+  echo "- [2026-01-02 b] Calendar headers wrap under 360px."
+  echo "- [2026-01-03 c] [core] Commit before you mutate."
+  echo "## Giraffe section"; echo "Necks are long."; echo "- a plain bullet inside it"
+  printf -- '- [2026-01-04 d] walrus'; i=0; while [ $i -lt 300 ]; do printf ' pad%s' $i; i=$((i + 1)); done; echo
+} > progress/lessons.md
+echo "the zebra page is slow" > progress/inbox/E99-F03.md
+les E99-F01 > "$T/o"
+check "matches on the board title, core first" 'sed -n 1p "$T/o" | grep -q "\[core\]" && grep -q 360px "$T/o"'
+check "leaves out what does not match" '! grep -qE "zebra|walrus|Giraffe" "$T/o"'
+check "matches on the inbox brief, whole entry" 'les E99-F03 | grep -q "stripe when the herd"'
+check "a section keeps its own bullets" 'les --text giraffe | grep -q "Necks are long. - a plain bullet"'
+check "a long entry is cut and says where the rest is" 'les --text walrus | grep "walrus" > "$T/o"; [ "$(wc -w < "$T/o")" -le 95 ] && grep -q "lessons.md:11)" "$T/o"'
+check "the budget holds" '[ "$(les --text "zebra calendar giraffe walrus" --words 20 | wc -w)" -le 20 ]'
+check "a bad id is a usage error" 'les nonsense >/dev/null; [ $? -eq 4 ]'
+
+# ── wiring: each role reaches the tool at the point of use ───────────────────────────────
+section() { awk -v h="$2" '/^##+ /{k=(index($0,h)>0);next} k' "$1" | tr '\n' ' '; }
+check "the orchestrator asks review-lane in its own section" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -q "review-lane.py\" <id>"'
+check "a silent Codex falls back to the Reviewer" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "Codex never answers[^.]*\*\*no\*\* review: +spawn the Reviewer"'
+check "the reviewer has the blocking list and narrow rounds" 'section "$ROOT/agents/reviewer.md" "What blocks" | grep -qE "A note is not a rejection.*Round 2 and later are narrow"'
+for f in builder reviewer pr-fixer; do
+  check "$f reads lessons through the tool" 'grep -q "python3 tools/lessons.py" "$ROOT/agents/$f.md"'
+done
+
+echo "1..$n"
+[ "$fails" -eq 0 ] || { echo "$fails of $n failed"; exit 1; }

@@ -74,7 +74,7 @@ principles for every future harness change:
    was ~0%.
 5. **A board row is work, not a note.** Findings must clear a bar (recurring | blocking |
    fail-open) to cost a build→review→PR cycle; everything else is one dated line in
-   `progress/lessons.md`, which every role reads. Lessons compound; unbounded backlogs
+   `progress/lessons.md`, which every role reads through `tools/lessons.py`. Lessons compound; unbounded backlogs
    tax every future session.
 6. **Float, don't pin.** Anything version-shaped (model ids, command names) either
    tracks upstream automatically (floating tier aliases) or is checked at install time

@@ -1,7 +1,8 @@
 # Earned lessons (append-only)
 
 > One entry per lesson that cost a review round, a rejection, or a debugging session to
-> learn. Every role reads this file at session start; any lane may append. Never rewrite
+> learn. Roles read it through `tools/lessons.py <id>`, which prints the entries that match
+> the task; tag an entry `[core]` to always print it. Any lane may append. Never rewrite
 > or delete an entry — supersede it with a newer one. Format:
 >
 >     - [YYYY-MM-DD <lane>] <the lesson, one or two lines, imperative>

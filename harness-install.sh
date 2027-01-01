@@ -4286,6 +4286,7 @@ install_one() {
   chmod +x "$H/tools/pr-gate.sh" 2>/dev/null || true   # E99 deterministic pr-loop merge/fix/budget verdict
   chmod +x "$H/tools/run-tests.sh" 2>/dev/null || true   # E99 concurrent suite runner, failures-only output
   chmod +x "$H/tools/focused-tests.sh" 2>/dev/null || true   # E99-F195 this repo's focused suite selector
+  chmod +x "$H/tools/lessons.py" "$H/tools/review-lane.py" 2>/dev/null || true   # E99-F202 fast lane
   chmod +x "$H/tools/test-gate.py" 2>/dev/null || true   # E99-F194 machine-aware test gate (slots, profile, green receipt)
   chmod +x "$H/tools/opencode-model-helper.sh" 2>/dev/null || true   # E22-F01 OpenCode model pin helper
   chmod +x "$H/tools/harness-report.sh" 2>/dev/null || true   # E32-F02 allow-listed harness-feedback reporter
@@ -4575,7 +4576,8 @@ EOF
 # Earned lessons (append-only)
 
 > One entry per lesson that cost a review round, a rejection, or a debugging session to
-> learn. Every role reads this file at session start; any lane may append. Never rewrite
+> learn. Roles read it through `tools/lessons.py <id>`, which prints the entries that match
+> the task; tag an entry `[core]` to always print it. Any lane may append. Never rewrite
 > or delete an entry — supersede it with a newer one. Format:
 >
 >     - [YYYY-MM-DD <lane>] <the lesson, one or two lines, imperative>
@@ -6922,7 +6924,8 @@ Act as the **Orchestrator** (`.harness/agents/orchestrator.md`).
      spawn **builder** with the specs, then `in-review`. (A `spec-ready` feature
      *without* `autonomous:true` is parked at the human gate — not actionable.)
    - `in-progress` → spawn **builder** with the approved specs only, then `in-review`.
-   - `in-review` → spawn **reviewer**; approve → open the PR and LEAVE it `in-review`
+   - `in-review` → run `tools/review-lane.py <id>`: `codex` → open the PR and let Codex
+     review it, `internal` → spawn **reviewer**; approve → open the PR and LEAVE it `in-review`
      (`done` is written only after the work merges — see `.harness/agents/orchestrator.md`
      “Writing `done`”), reject → back to `in-progress`.
    (In Antigravity, define role subagents dynamically with `define_subagent` using canonical `.harness/agents/<role>.md` prompts and `enable_write_tools=True`, dispatching via `invoke_subagent` to maintain role context hygiene.)
