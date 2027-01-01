@@ -14,7 +14,7 @@ git config --global user.email t@example.com
 git config --global user.name t
 git config --global init.defaultBranch main
 fails=0; n=0
-check() { n=$((n + 1)); if eval "$2"; then echo "ok $n - $1"; else fails=$((fails + 1)); echo "not ok $n - $1"; fi; }
+check() { n=$((n + 1)); if eval "$2"; then printf 'ok %s - %s\n' "$n" "$1"; else fails=$((fails + 1)); printf 'not ok %s - %s\n' "$n" "$1"; fi; }
 
 R="$T/repo"; mkdir -p "$R/tools" "$R/state" "$R/progress/inbox" "$R/src"
 cp "$ROOT/tools/review-lane.py" "$ROOT/tools/lessons.py" "$R/tools/"
@@ -67,7 +67,7 @@ check "review.risk_paths adds a project path" '[ "$(lane E99-F01)" = internal ] 
 fresh; config true '    - "("'; on_main
 check "a broken risk pattern is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "could not decide" "$T/why"'
 while read -r want entry; do
-  fresh; echo "    - $entry" > "$T/entry"
+  fresh; printf '    - %s\n' "$entry" > "$T/entry"
   printf 'pr_loop:\n  enabled: true\nreview:\n  risk_paths:\n' > harness.config.yaml; cat "$T/entry" >> harness.config.yaml; on_main
   check "risk_paths entry $entry: $want" '[ "$(lane E99-F01)" = internal ] && grep -q "$want" "$T/why"'
 done <<'EOF'
@@ -163,6 +163,7 @@ check "a bad id is a usage error" 'les nonsense >/dev/null; [ $? -eq 4 ]'
 # ── wiring: each role reaches the tool at the point of use ───────────────────────────────
 section() { awk -v h="$2" '/^##+ /{k=(index($0,h)>0);next} k' "$1" | tr '\n' ' '; }
 check "the orchestrator asks review-lane in its own section" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -q "review-lane.py\" <id>"'
+check "the codex lane runs the gate on the branch's own tree" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "test-gate.py\" +--root \"<the tree the branch lives in>\""'
 check "a silent Codex falls back to the Reviewer" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "Codex never answers[^.]*\*\*no\*\* review: +spawn the Reviewer"'
 check "the PR loop asks for the lane again before both endings" 'section "$ROOT/.claude/commands/sdd-pr-loop.md" "Ready to merge" | grep -qE "A Codex-only PR checks its lane first.*Required CI gates BOTH"'
 # lane_still_codex, run as shipped, with gh and the tool stubbed.

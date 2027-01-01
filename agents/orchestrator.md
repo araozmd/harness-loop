@@ -501,9 +501,11 @@ python3 "$HARNESS_DIR/tools/review-lane.py" <id> --repo "<the tree the branch li
   sliced feature, every risky path and every large change lands here, and so does anything
   the tool could not establish.
 - **`codex`** → spawn no Reviewer. Codex's review of the PR is the independent review:
-  1. Run the full gate yourself, `python3 "$HARNESS_DIR/tools/test-gate.py"`, and the
-     Reviewer's test-drift check (`agents/reviewer.md`). Red or unwaived drift → back to
-     `in-progress`.
+  1. Run the full gate yourself on the branch's tree, `python3 "$HARNESS_DIR/tools/test-gate.py"
+     --root "<the tree the branch lives in>"`. Without `--root` it tests the tree the tool lives
+     in, which for a worker is the primary checkout. For an umbrella child, run it from the
+     child's worktree with `--child <repo>` instead. Then run the Reviewer's test-drift check
+     (`agents/reviewer.md`). Red or unwaived drift → back to `in-progress`.
   2. Do the pre-PR handoff below, put the line `Review lane: codex (<id>)` in the PR body, open
      the PR, and run `/sdd-pr-loop`. A merge needs the loop's `merge` verdict on the head
      commit. Do not park it with `await-merge` yet: that park says "approved". Park it only
