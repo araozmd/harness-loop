@@ -150,6 +150,19 @@ exceed it, reporting the count and the seams instead — or, where a human direc
 writing an explicit override line into the `.spec.md`. Neither role emits a `blocked` record on
 size: `blocked` is a closed vocabulary about dependencies and ownership.
 
+### One reviewer per change (`tools/review-lane.py`)
+
+`tools/review-lane.py <id>` prints `codex` (Codex's PR review is the independent review) or
+`internal` (spawn the Reviewer). The rules are in the tool's header. To send more of your
+project to the Reviewer, add this optional block to `harness.config.yaml`, one regex per line,
+matched on the repo path. The single entry `"."` turns Codex-only review off:
+
+```yaml
+review:
+  risk_paths:
+    - "^src/pricing/"
+```
+
 ### The pre-PR check (`tools/change-size.sh`)
 
 The line and file budgets govern a *measured diff*, which does not exist at decomposition

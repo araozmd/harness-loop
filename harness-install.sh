@@ -6924,7 +6924,7 @@ Act as the **Orchestrator** (`.harness/agents/orchestrator.md`).
      spawn **builder** with the specs, then `in-review`. (A `spec-ready` feature
      *without* `autonomous:true` is parked at the human gate — not actionable.)
    - `in-progress` → spawn **builder** with the approved specs only, then `in-review`.
-   - `in-review` → run `tools/review-lane.py <id>`: `codex` → open the PR and let Codex
+   - `in-review` → run `.harness/tools/review-lane.py <id>`: `codex` → open the PR and let Codex
      review it, `internal` → spawn **reviewer**; approve → open the PR and LEAVE it `in-review`
      (`done` is written only after the work merges — see `.harness/agents/orchestrator.md`
      “Writing `done`”), reject → back to `in-progress`.

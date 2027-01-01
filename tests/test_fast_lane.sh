@@ -113,5 +113,6 @@ for f in builder reviewer pr-fixer; do
   check "$f reads lessons through the tool" 'grep -q "python3 tools/lessons.py" "$ROOT/agents/$f.md"'
 done
 
+check "an installed /sdd-next names the installed path" 'grep -q "run \`.harness/tools/review-lane.py" "$ROOT/harness-install.sh"'
 echo "1..$n"
 [ "$fails" -eq 0 ] || { echo "$fails of $n failed"; exit 1; }

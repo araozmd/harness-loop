@@ -343,16 +343,6 @@ pr_loop:
   blocking_severities: "P0,P1,P2"   # comma-separated severities that block a merge
   merge_strategy: "merge"        # merge | squash
 
-# Review lane (E99-F202) — `tools/review-lane.py` decides who reviews a change. A small,
-# low-risk `sdd: false` fix gets Codex's PR review only; everything else gets the internal
-# Reviewer. It needs `pr_loop.enabled: true`, otherwise every change is `internal`.
-# `risk_paths` adds this project's own sensitive paths to the built-in list (auth, payments,
-# privacy, migrations, infrastructure, ...): one regex per line, matched on the repo path.
-# An absent block means no extra paths. To switch Codex-only review off, use one entry: "."
-review:
-  risk_paths:
-  #  - "^src/pricing/"
-
 # Change-size discipline (E21-F01) — ADVISORY in two tiers, never a hard block.
 # Both tiers produce a RECORDED DECISION; neither refuses work. A single hard cap is the
 # wrong instrument twice over: an agent-written change is legitimately denser than a

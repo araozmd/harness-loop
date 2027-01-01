@@ -17,7 +17,8 @@ All notable changes to the harness body are recorded here. Versions follow
 - **Lessons by relevance.** `tools/lessons.py <id>` prints the matching entries of
   `progress/lessons.md` in at most 800 words. Roles run it instead of reading the whole
   ledger. The ledger itself is unchanged; tag an entry `[core]` to always print it.
-- New optional config: `review.risk_paths`. An existing config without it needs no change.
+- New optional config: `review.risk_paths` (`docs/agents/WORKFLOW.md`). Not seeded: an absent
+  block means no extra paths.
 
 ## [0.123.0] — 2026-12-25
 
