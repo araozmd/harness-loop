@@ -101,6 +101,7 @@ def scalar(raw):
         val = m.group(1).replace("''", "'") if m else ""
     else:
         val = "" if raw[:1] in "[{&*!|>#" else re.sub(r"\s+#.*$", "", raw)
+        val = "" if re.search(r":(\s|$)", val) else val
     if not val:
         raise ValueError("review.risk_paths has an entry it cannot read: %s" % raw)
     return val
@@ -122,8 +123,14 @@ def risk_paths(lines):
         m = re.match(r"\s+-\s+(.*)$", line)
         if on and m:
             out.append(re.compile(scalar(m.group(1).strip())))
+        elif on and not re.match(r"\s+[\w-]+:(\s|$)", line):
+            raise ValueError("review.risk_paths has a line it cannot read: %s" % line.strip())
         else:
             on = False
+    # Whatever names the key but was not read as it (quoted, misplaced, misspelled) is refused.
+    named = sum(1 for l in lines if re.search(r"risk.?paths?\b", re.sub(r"(^|\s)#.*$", "", l)))
+    if named != sum(1 for l in config_block(lines, "review") if re.match(r"\s+risk_paths:", l)):
+        raise ValueError("risk_paths is set somewhere it cannot be read")
     return out
 
 

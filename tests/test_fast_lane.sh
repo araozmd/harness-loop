@@ -78,6 +78,24 @@ cannot "^src/author" junk
 cannot [src]
 could "^src/author\.ts$"
 EOF
+# A risk_paths that cannot be read must never read as "no risk paths".
+while IFS='|' read -r name shape; do
+  fresh; printf "pr_loop:\n  enabled: true\n$shape\n" > harness.config.yaml; on_main
+  check "risk_paths shape refused: $name" '[ "$(lane E99-F01)" = internal ] && grep -q "could not decide.*risk_paths" "$T/why"'
+done <<'EOF'
+a list over several lines|review:\n  risk_paths:\n    [\n      "^src",\n    ]
+a quoted key|review:\n  "risk_paths":\n    - "^src"
+a quoted block|"review":\n  risk_paths:\n    - "^src"
+a space before the colon|review:\n  risk_paths :\n    - "^src"
+an unreadable line inside the list|review:\n  risk_paths:\n    - "^x"\n    junk\n    - "^src"
+a map entry|review:\n  risk_paths:\n    - path: "^src"
+a misspelled key|review:\n  risk-path:\n    - "^src"
+at the top level|risk_paths:\n  - "^src"
+EOF
+for shape in 'review:\n  risk_paths: []' 'review:\n  risk_paths:' 'review:\n  risk_paths:\n    - "^lib"\n  other: 1' '# risk_paths: none'; do
+  fresh; printf "pr_loop:\n  enabled: true\n$shape\n" > harness.config.yaml; on_main
+  check "readable and not matching stays codex: $shape" '[ "$(lane E99-F01)" = codex ]'
+done
 fresh; printf 'pr_loop:\n  enabled: true\nreview: {risk_paths: ["^src"]}\n' > harness.config.yaml; on_main
 check "an inline review block is refused, not ignored" '[ "$(lane E99-F01)" = internal ] && grep -q "must be a block" "$T/why"'
 fresh; printf 'pr_loop:\n  enabled: true\nreview:\n  risk_paths: ["^src"]\n' > harness.config.yaml; on_main
