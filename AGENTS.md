@@ -20,7 +20,8 @@ role starts with a clean, curated context.
    requires `python3` with stdlib `fcntl`; board writes use
    `python3 tools/tasks-lock.py`.
 2. Read `harness.config.yaml` to select the TaskStore and DocStore backends.
-3. Read `progress/lessons.md`, then `agents/orchestrator.md`; assume the
+3. Read `agents/orchestrator.md` (never all of `progress/lessons.md`: each role runs
+   `tools/lessons.py <id>` for the entries that match its task); assume the
    **Orchestrator** role, read the TaskStore, and route the next actionable task.
 4. Follow [the workflow](docs/agents/WORKFLOW.md), delegating through files on disk.
 
@@ -44,7 +45,8 @@ assists read-only. Role definitions live in `agents/`.
   the Builder writes code. See [human gates](docs/agents/WORKFLOW.md).
 - Only an **independent Reviewer** may verify completion: tests pass via
   `init.sh` and configured verification, and behavior matches the approved spec.
-  An implementer's claim is never a `done` verdict.
+  An implementer's claim is never a `done` verdict. When `tools/review-lane.py` says `codex`
+  (a small, low-risk fix), Codex's review of the PR is that independent review.
 - Prefer shell commands and files; keep tools minimal. Store contracts and
   adapters live in `store/`; the local board is `state/tasks.json`.
 - The Orchestrator prints end-of-session telemetry (phase durations, review

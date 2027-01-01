@@ -63,7 +63,7 @@ fn() { awk -v n="$2() {" '$0 == n { p = 1 } p { print } p && /^\}$/ { exit }' "$
 # lift_fns <body> — mut + ci_required_gate + the thread helpers + merge_land, lifted out of
 # the body (ts.sh also carries thread_fingerprint and merge_land, which the snippets call).
 lift_fns() {
-  { fn "$1" mut; fn "$1" needs_human_label; } > "$T/mut.sh"; fn "$1" ci_required_gate > "$T/ci.sh"
+  { fn "$1" mut; fn "$1" needs_human_label; } > "$T/mut.sh"; { fn "$1" ci_required_gate; fn "$1" lane_still_codex; } > "$T/ci.sh"
   { fn "$1" thread_scan; fn "$1" thread_fingerprint; fn "$1" merge_land; } > "$T/ts.sh"
 }
 
@@ -91,6 +91,7 @@ case "\$*" in *"pr view"*"--json "*)
 esac
 case "\$*" in
   *"--json headRefOid"*) echo "$2" ;;
+  *"--json body"*) cat "$_e/body" 2>/dev/null; : ;;
   *"--json state,mergedAt,mergeCommit"*)
     # Post-receipt state. Absent \$_e/mvstate ⇒ MERGED. Otherwise scripted one line per read
     # (the last repeats), and \$_e/mv_after_cancel makes it MERGED once a cancel was issued.
@@ -864,6 +865,38 @@ test_step_2b_outcome_mapping() {
   pass "#356 step 2b maps watcher exits 0/3/2/5/4/12 to findings/clean/timeout/timeout/unresolved/unresolved in every body"
 }
 
+# ══ E99-F202 — a Codex-only PR that now needs the Reviewer is never called green ════
+test_lane_recheck_blocks_both_endings() {
+  have_jq || { skip "lane_recheck_blocks_both_endings (jq not installed)"; return 0; }
+  _h=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  for _b in $BODIES; do
+    lift_fns "$_b"
+    block "$_b" 'echo handback > "$round_dir/disposed"' > "$T/lane-hb.sh" || fail "E99-F202: no hand-back block in $_b"
+    block "$_b" '--match-head-commit "$reviewed_head"' > "$T/lane-mg.sh" || fail "E99-F202: no merge block in $_b"
+    for _end in hb mg; do
+      for _lane in internal codex; do
+        _e="$T/lane-$_end-$_lane"; rm -rf "$_e"; mk_env "$_e" "$_h"
+        echo 'Review lane: codex (E99-F01)' > "$_e/body"
+        printf '#!/bin/sh\necho %s\n' "$_h" > "$_e/bin/git"; chmod +x "$_e/bin/git"
+        echo "print('$_lane')" > "$_e/tools/review-lane.py"
+        cp "$_e/tools/review-lane.py" "$_e/.harness/tools/review-lane.py"
+        run_block "$_e" "$T/lane-$_end.sh" 'merge_ok=1; _mg_fp_pre='
+        if [ "$_lane" = codex ]; then
+          # The control: same sandbox, and the ending is reached.
+          grep -qE 'pr comment|pr merge' "$_e/gh.log" || fail "E99-F202: $_b $_end did not finish a PR whose lane is still codex"
+          continue
+        fi
+        grep -qE 'pr comment|pr merge' "$_e/gh.log" && fail "E99-F202: $_b $_end went green on a PR that needs the Reviewer"
+        grep -q 'add-label needs-human' "$_e/gh.log" || fail "E99-F202: $_b $_end lane refusal is not routed to needs-human"
+        grep -q 'needs the internal Reviewer' "$_e/err" || fail "E99-F202: $_b $_end lane refusal does not say why"
+        [ -e "$_e/round/disposed" ] && fail "E99-F202: $_b $_end lane refusal closed the round, so a re-run cannot re-enter it"
+      done
+    done
+  done
+  pass "E99-F202 lane re-check: internal blocks the hand-back and the merge, labels, and leaves the round open (all bodies)"
+}
+
+test_lane_recheck_blocks_both_endings
 test_handback_revalidates_head
 test_required_ci_gates_terminal_paths
 test_dry_run_suppresses_every_mutation

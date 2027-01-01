@@ -121,8 +121,9 @@ harness Reviewer verdict.
 
 ## Principles
 
-- **Read `progress/lessons.md` before you start.** It is the distilled cost of previous
-  rounds — each line exists because a lane paid for it. When something surprising costs
+- **Run `python3 tools/lessons.py <id>` before you start**
+  (`.harness/tools/lessons.py` in an installed target). It prints the entries
+  of `progress/lessons.md` that match your task; do not read the whole ledger. When something surprising costs
   you a rejection or a debugging session, append one dated line (`- [YYYY-MM-DD builder]
   …`); never rewrite or delete existing entries.
 - **Stay inside the spec.** If the spec is wrong or incomplete, do NOT improvise a

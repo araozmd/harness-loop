@@ -4,6 +4,22 @@ All notable changes to the harness body are recorded here. Versions follow
 [SemVer](https://semver.org/) and are stamped into every install's
 `.harness/.harness-version` (see `AGENTS.md` → Branch, review, and release lifecycle).
 
+## [0.124.0] — 2026-12-31
+
+### Changed — less process around small changes (E99-F202)
+- **One reviewer, chosen by a tool.** `tools/review-lane.py <id>` prints `codex` or
+  `internal`. A small, low-risk `sdd: false` fix gets Codex's PR review only. Specced or
+  sliced features, risky paths (auth, payments, privacy, migrations, infrastructure, …),
+  large changes, and anything the tool cannot establish still get the internal Reviewer.
+  With `pr_loop.enabled: false` nothing changes: every change is `internal`.
+- **Only real defects cause a rejection.** `agents/reviewer.md` has a closed "What blocks"
+  list. Other findings are notes. Round 2 and later check only the blockers and the fix.
+- **Lessons by relevance.** `tools/lessons.py <id>` prints the matching entries of
+  `progress/lessons.md` in at most 800 words. Roles run it instead of reading the whole
+  ledger. The ledger itself is unchanged; tag an entry `[core]` to always print it.
+- New optional config: `review.risk_paths` (`docs/agents/WORKFLOW.md`). Not seeded: an absent
+  block means no extra paths.
+
 ## [0.123.0] — 2026-12-25
 
 ### Added — open umbrella children (E99-F201)

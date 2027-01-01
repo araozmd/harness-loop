@@ -150,6 +150,17 @@ exceed it, reporting the count and the seams instead — or, where a human direc
 writing an explicit override line into the `.spec.md`. Neither role emits a `blocked` record on
 size: `blocked` is a closed vocabulary about dependencies and ownership.
 
+**One reviewer per change.** `tools/review-lane.py <id>` prints `codex` (Codex's PR review is the independent review) or
+`internal` (spawn the Reviewer). The rules are in the tool's header. To send more of your
+project to the Reviewer, add this optional block to `harness.config.yaml`, one regex per line,
+matched on the repo path. The single entry `"."` turns Codex-only review off:
+
+```yaml
+review:
+  risk_paths:
+    - "^src/pricing/"
+```
+
 ### The pre-PR check (`tools/change-size.sh`)
 
 The line and file budgets govern a *measured diff*, which does not exist at decomposition
@@ -1088,7 +1099,10 @@ So:
    `spec-ready`. **Pause.**
 4. Human reads specs, approves → `in-progress`.
 5. Builder works `tasks.md` as red/green pairs (failing test, then minimal code), commit per GREEN, self-checks → `in-review`.
-6. Reviewer runs tests + Playwright, verifies every R-id. On **reject** it writes
+6. `tools/review-lane.py` picks the one reviewer: Codex on the PR for a small, low-risk
+   `sdd: false` fix, the Reviewer for everything else (here, a specced feature).
+   Reviewer runs tests + Playwright, verifies every R-id. Only the findings in its "What
+   blocks" list cost a round, and later rounds check only those and the fix. On **reject** it writes
    file-based feedback to `progress/<run>/review.md` → `in-progress` → Builder
    addresses → re-review; this build↔review loop repeats until green. On **approve**
    the feature stays `in-review` and the PR is opened. Each round is recorded in
