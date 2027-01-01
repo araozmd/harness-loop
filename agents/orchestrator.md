@@ -504,14 +504,18 @@ python3 "$HARNESS_DIR/tools/review-lane.py" <id> --repo "<the tree the branch li
   1. Run the full gate yourself, `python3 "$HARNESS_DIR/tools/test-gate.py"`, and the
      Reviewer's test-drift check (`agents/reviewer.md`). Red or unwaived drift → back to
      `in-progress`.
-  2. Do the pre-PR handoff below, put `Review lane: codex` in the PR body, open the PR, and
-     run `/sdd-pr-loop`. A merge needs Codex's clean verdict on the head commit.
-  3. If Codex never answers (the watcher's exit 2 or 5), the change has had **no** review:
+  2. Do the pre-PR handoff below, put the line `Review lane: codex (<id>)` in the PR body, open
+     the PR, park it with `await-merge`, and run `/sdd-pr-loop`. A merge needs the loop's
+     `merge` verdict on the head commit.
+  3. If Codex never answers (the watcher's exit 2, 5 or 12), the change has had **no** review:
      spawn the Reviewer.
-  4. If the fixes change what the PR touches, run the tool again. `internal` → spawn the
-     Reviewer before merging.
+  4. Before it merges or hands back, `/sdd-pr-loop` sees that line and runs the tool again on
+     the final head, because fixes may have reached a risky path. `internal` → it stops. Spawn
+     the Reviewer, and on approval change the line to `Review lane: internal` and re-run the
+     loop. If `/sdd-pr-loop` is not what merges the PR, run the tool again yourself.
 
-Never overrule `internal`, and never pick `codex` by judgment.
+Never overrule `internal`, and never pick `codex` by judgment. A child marked
+`footprint: none` is always `internal`: its PR cannot carry the line.
 
 ### Build↔review rounds (explicit, multi-round, until green)
 
@@ -737,7 +741,7 @@ the budget exists to surface, and the PR body is where the next reader will look
 Reviewer records the same tier and decision in its verdict (`agents/reviewer.md` → "Change-size
 check before the PR handoff"); your PR body carries it forward.
 
-**After the Reviewer approves and the PR is open, park the feature as awaiting its
+**After the Reviewer approves (or the lane is `codex`) and the PR is open, park the feature as awaiting its
 merge** (E99-F130): `python3 tools/tasks-lock.py await-merge <id> --pr <n>`. An approved
 feature left at `in-review` is re-routed to a Reviewer every session; the merge park
 reports `awaiting-merge` instead, and `set-status <id> done --evidence <merge-ref>`

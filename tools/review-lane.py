@@ -15,7 +15,8 @@ Prints one word:
   - git can list the change, and it is not empty;
   - no changed path, nor the row's title, contains a risk word (RISK below);
   - no changed path matches `review.risk_paths` in harness.config.yaml;
-  - at most MAX_LINES production lines are added.
+  - no changed path is a file that decides how changes are reviewed;
+  - everything is committed, and at most MAX_LINES production lines are added or removed.
 
 Usage: review-lane.py E##-F## [--repo DIR] [--base REF]
   --repo  the tree the branch lives in (default: the current directory)
@@ -31,27 +32,40 @@ import subprocess
 import sys
 
 MAX_LINES = 400
-# Whole words only, after splitting camelCase and punctuation: `auth` must not match `author`.
+# Matched on words, after splitting camelCase, acronyms and punctuation: `auth` must not match
+# `author`. STEMS match any word that starts with them (authentication, encrypted, migrate).
 RISK = set("""
 auth authn authz login logout signin signup session sessions oauth oidc sso saml jwt cognito
-password passwords credential credentials secret secrets permission permissions role roles iam
-policy policies crypto encrypt encryption decrypt kms
-payment payments billing invoice invoices checkout subscription subscriptions refund refunds stripe
-privacy legal terms consent gdpr pii erasure erase retention notice
-migration migrations schema sql
-infra infrastructure terraform cdk cloudformation stack stacks deploy deployment workflows
+token tokens key keys apikey apikeys acl rbac role roles iam policy policies middleware csrf cors
+cookie cookies crypto kms webhook webhooks signature signatures
+checkout stripe refund refunds legal terms consent gdpr pii erasure erase retention notice
+schema schemas sql infra infrastructure terraform cdk cloudformation stack stacks
+deploy deployment deployments workflows
 """.split())
+STEMS = ("authenticat", "authoriz", "encrypt", "decrypt", "password", "credential", "secret",
+         "permission", "payment", "billing", "invoice", "subscri", "privacy", "migrat")
+# Files that decide how a change is reviewed: editing one never skips the Reviewer.
+REVIEW_RULES = re.compile(r"(^|/)(harness\.config\.yaml|tools/(review-lane\.py|pr-gate\.sh|test-gate\.py)"
+                          r"|agents/(reviewer|orchestrator)\.md|CODEOWNERS)$")
 TEST = re.compile(r"(^|/)(tests?|__tests__|spec|e2e|fixtures?)/|[._-](test|spec)\.[^/]+$|(^|/)test_[^/]+$")
-DOC = re.compile(r"(^|/)progress/|(^|/)state/tasks\.json$|(^|/)CHANGELOG\.md$|(^|/)VERSION$")
-
 
 def harness_dir():
     return os.environ.get("HARNESS_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def split_words(text):
-    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    text = re.sub(r"([a-z0-9])([A-Z])|([A-Z])(?=[A-Z][a-z])", r"\1\3 \2", text)
     return set(re.findall(r"[a-z]+", text.lower()))
+
+
+def risky(text):
+    return sorted(w for w in split_words(text) if w in RISK or w.startswith(STEMS))
+
+
+def bookkeeping(hdir):
+    """Matches the harness's own records: the board, progress notes, and the release files."""
+    own = r"\.harness/" if os.path.basename(hdir) == ".harness" else ""
+    return re.compile(r"^%s(progress/|state/tasks\.json$)|^(CHANGELOG\.md|VERSION)$" % own)
 
 
 def config_block(lines, name):
@@ -109,7 +123,7 @@ def git(repo, *args):
 
 
 def changes(repo, base):
-    """[(path, added lines)] of the branch and the working tree against the merge base."""
+    """[(path, lines added + removed)] of the committed branch against the merge base."""
     bases = [base] if base else ["origin/HEAD", "origin/main", "origin/master", "main", "master"]
     for b in bases:
         try:
@@ -121,35 +135,39 @@ def changes(repo, base):
         raise OSError("no base to measure against")
     out = []
     # --no-renames: a file moved OUT of a risky folder must still show its old path.
-    for row in git(repo, "diff", "--numstat", "--no-renames", "-z", start).split("\0"):
+    for row in git(repo, "diff", "--numstat", "--no-renames", "-z", start, "HEAD").split("\0"):
         if row:
-            add, _, path = row.split("\t", 2)
-            out.append((path, int(add) if add.isdigit() else MAX_LINES + 1))  # "-" is binary
-    for path in git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--full-name",
-                    ":/").split("\0"):
-        if path and not DOC.search(path):
-            raise OSError("%s is not committed, so the PR would not carry it" % path)
+            add, gone, path = row.split("\t", 2)
+            # "-" is a binary file: no line count, so treat it as too large.
+            out.append((path, int(add) + int(gone) if add.isdigit() else MAX_LINES + 1))
     return out
 
 
-def decide(title, paths, patterns):
+def uncommitted(repo):
+    """Paths that differ from HEAD. The PR carries HEAD, so the lane must be judged on it."""
+    return [row[3:] for row in git(repo, "status", "--porcelain", "--no-renames", "-uall", "-z").split("\0") if row]
+
+
+def decide(title, paths, patterns, own):
     """(lane, why) for a change that is already known to be eligible."""
-    work = [(p, n) for p, n in paths if not DOC.search(p)]
+    work = [(p, n) for p, n in paths if not own.search(p)]
     if not work:
         return "internal", "no change to review"
-    hit = split_words(title) & RISK
+    hit = risky(title)
     if hit:
-        return "internal", "title names: " + ", ".join(sorted(hit))
+        return "internal", "title names: " + ", ".join(hit)
     for path, _ in work:
-        hit = split_words(path) & RISK
+        if REVIEW_RULES.search(path):
+            return "internal", "%s decides how changes are reviewed" % path
+        hit = risky(path)
         if hit:
-            return "internal", "%s touches: %s" % (path, ", ".join(sorted(hit)))
+            return "internal", "%s touches: %s" % (path, ", ".join(hit))
         for pat in patterns:
             if pat.search(path):
                 return "internal", "%s matches review.risk_paths %s" % (path, pat.pattern)
     size = sum(n for p, n in work if not TEST.search(p))
     if size > MAX_LINES:
-        return "internal", "%d production lines added (limit %d)" % (size, MAX_LINES)
+        return "internal", "%d production lines changed (limit %d)" % (size, MAX_LINES)
     return "codex", "sdd:false, low risk, %d production lines" % size
 
 
@@ -165,7 +183,11 @@ def lane(fid, repo, base):
         lines = fh.readlines()
     if not pr_loop_on(lines):
         return "internal", "pr_loop is off, so no Codex review"
-    return decide(str(rows[0].get("title", "")), changes(repo, base), risk_paths(lines))
+    own = bookkeeping(hdir)
+    dirty = [p for p in uncommitted(repo) if not own.search(p)]
+    if dirty:
+        return "internal", "%s is not committed, so the PR would not carry it" % dirty[0]
+    return decide(str(rows[0].get("title", "")), changes(repo, base), risk_paths(lines), own)
 
 
 def main():

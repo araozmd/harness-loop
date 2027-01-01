@@ -30,7 +30,7 @@ config() { printf 'pr_loop:\n  enabled: %s   # note\nreview:\n  risk_paths:\n%s\
 config true
 echo base > "$R/src/author.ts"; echo old > "$R/src/login.ts"
 cd "$R" && git init -q && git add -A && git commit -qm base && git switch -qc work
-lane() { python3 tools/review-lane.py "$@" 2>"$T/why"; }
+lane() { HARNESS_DIR="$R" python3 "$ROOT/tools/review-lane.py" "$@" 2>"$T/why"; }
 # fresh: back to the base, then commit one file of N lines
 fresh() {
   git reset -q --hard main; git clean -qfd
@@ -49,28 +49,43 @@ check "the env override turns Codex off" '[ "$(HARNESS_PR_LOOP_ENABLED=false lan
 check "a base that does not resolve is internal" '[ "$(lane E99-F01 --base nope)" = internal ]'
 check "a bad id is a usage error" 'lane nonsense >/dev/null; [ $? -eq 4 ]'
 
-config false; git commit -qam c
-check "pr_loop off is internal" '[ "$(lane E99-F01)" = internal ]'
-fresh src/author.ts 20; rm harness.config.yaml
-check "no config is internal" '[ "$(lane E99-F01)" = internal ]'
-
-fresh src/author.ts 20; config true '    - "^src/author"'
-check "review.risk_paths adds a project path" '[ "$(lane E99-F01)" = internal ] && grep -q risk_paths "$T/why"'
-config true '    - "("'
-check "a broken risk pattern is internal" '[ "$(lane E99-F01)" = internal ]'
-printf 'pr_loop:\n  enabled: true\nreview:\n  risk_paths: ["^src"]\n' > harness.config.yaml
-check "an inline risk_paths list is refused, not ignored" '[ "$(lane E99-F01)" = internal ]'
-printf 'pr_loop:\n  enabled: true\n' > harness.config.yaml
+# on_main: commit the config to the base, so it is not itself part of the change
+on_main() { git add -A; git commit -qm config; git branch -qf main; fresh src/author.ts 20; }
+fresh; config false; on_main
+check "pr_loop off is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "pr_loop is off" "$T/why"'
+fresh; printf 'other: 1\n' > harness.config.yaml; on_main
+check "no pr_loop block is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "pr_loop is off" "$T/why"'
+fresh; git rm -q harness.config.yaml; on_main
+check "no config is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "could not decide" "$T/why"'
+fresh; config true '    - "^src/author"'; on_main
+check "review.risk_paths adds a project path" '[ "$(lane E99-F01)" = internal ] && grep -q "matches review.risk_paths" "$T/why"'
+fresh; config true '    - "("'; on_main
+check "a broken risk pattern is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "could not decide" "$T/why"'
+fresh; printf 'pr_loop:\n  enabled: true\nreview:\n  risk_paths: ["^src"]\n' > harness.config.yaml; on_main
+check "an inline risk_paths list is refused, not ignored" '[ "$(lane E99-F01)" = internal ] && grep -q "must be a block list" "$T/why"'
+fresh; printf 'pr_loop:\n  enabled: true\n' > harness.config.yaml; on_main
 check "no review block is fine" '[ "$(lane E99-F01)" = codex ]'
+config true
+check "an uncommitted config edit is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "not committed" "$T/why"'
 
-for p in src/userLogin.ts lib/api-stack.ts src/billing/total.ts db/migrations/1.py; do
+for p in src/userLogin.ts lib/api-stack.ts src/billing/total.ts db/migrations/1.py \
+         src/authentication/guard.ts src/authorization.py src/token.ts src/rbac.ts src/apiKeys.ts \
+         db/migrate/001_x.rb src/encrypted.py src/JWTVerifier.ts src/IAMPolicy.ts \
+         src/progress/login.ts tools/review-lane.py agents/reviewer.md; do
   fresh "$p" 5
-  check "$p is internal" '[ "$(lane E99-F01)" = internal ]'
+  check "$p is internal" '[ "$(lane E99-F01)" = internal ] && grep -qE "touches|decides how" "$T/why"'
 done
 fresh; git mv src/login.ts src/plain.ts; git commit -qm move
-check "moving a file out of a risky path is internal" '[ "$(lane E99-F01)" = internal ]'
+check "moving a file out of a risky path is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "src/login.ts touches" "$T/why"'
 fresh src/a.ts 400
 check "400 production lines is codex" '[ "$(lane E99-F01)" = codex ]'
+fresh src/progress/a.ts 401
+check "a product folder named progress still counts" '[ "$(lane E99-F01)" = internal ]'
+git reset -q --hard main; seq 401 > src/big.ts; git add -A; git commit -qm big; _big="$(git rev-parse HEAD)"
+git rm -q src/big.ts; git commit -qm gone
+check "removed lines count" '[ "$(lane E99-F01 --base "$_big")" = internal ]'
+fresh src/login.ts 5; git show main:src/login.ts > src/login.ts
+check "an uncommitted revert does not hide the committed edit" '[ "$(lane E99-F01)" = internal ]'
 fresh src/a.ts 401
 check "401 production lines is internal" '[ "$(lane E99-F01)" = internal ]'
 fresh tests/a.test.ts 900
@@ -108,6 +123,21 @@ check "a bad id is a usage error" 'les nonsense >/dev/null; [ $? -eq 4 ]'
 section() { awk -v h="$2" '/^##+ /{k=(index($0,h)>0);next} k' "$1" | tr '\n' ' '; }
 check "the orchestrator asks review-lane in its own section" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -q "review-lane.py\" <id>"'
 check "a silent Codex falls back to the Reviewer" 'section "$ROOT/agents/orchestrator.md" "Which reviewer" | grep -qE "Codex never answers[^.]*\*\*no\*\* review: +spawn the Reviewer"'
+check "the PR loop asks for the lane again before both endings" 'section "$ROOT/.claude/commands/sdd-pr-loop.md" "Ready to merge" | grep -qE "Before both the hand-back and the merge.*Required CI gates BOTH"'
+# lane_still_codex, run as shipped, with gh and the tool stubbed.
+B="$T/bin"; mkdir -p "$B"
+printf '#!/bin/sh\ncase "$*" in *headRefOid*) cat "%s/head" ;; *) cat "%s/body" ;; esac\n' "$T" "$T" > "$B/gh"; chmod +x "$B/gh"
+awk '/^lane_still_codex\(\) \{/{k=1} k{print} k&&/^}/{exit}' "$ROOT/.claude/commands/sdd-pr-loop.md" > "$T/fn"
+still() { ( PATH="$B:$PATH"; pr_number=1; HARNESS_DIR="$R"; export HARNESS_DIR; . "$T/fn"; lane_still_codex ) 2>/dev/null; }
+fresh src/a.ts 5; git rev-parse HEAD > "$T/head"
+echo "Review lane: codex (E99-F01)" > "$T/body"
+check "the re-check passes a change that is still low risk" still
+echo "Review lane: codex" > "$T/body"; check "a lane line with no id fails" '! still'
+echo "nothing" > "$T/body"; check "a PR with no lane line is not affected" still
+echo "Review lane: codex (E99-F01)" > "$T/body"; echo other > "$T/head"
+check "another head than the one checked out fails" '! still'
+fresh src/login.ts 5; git rev-parse HEAD > "$T/head"
+check "a fix that reached a risky path fails the re-check" '! still'
 check "the reviewer has the blocking list and narrow rounds" 'section "$ROOT/agents/reviewer.md" "What blocks" | grep -qE "A note is not a rejection.*Round 2 and later are narrow"'
 for f in builder reviewer pr-fixer; do
   check "$f reads lessons through the tool" 'grep -q "python3 tools/lessons.py" "$ROOT/agents/$f.md"'

@@ -8608,6 +8608,27 @@ with blocking findings would otherwise fall through here and auto-merge (E99-F15
 No verdict of this run's own ⇒ the cap row's `needs-human` terminal state, never this
 section.
 
+**A Codex-only PR checks its lane first** (E99-F202). When the PR body carries the line
+`Review lane: codex (<id>)`, no internal Reviewer saw this change, and that was allowed for the
+diff as it stood before the fix rounds. Before both the hand-back and the merge, with the PR
+branch checked out, ask again:
+
+```bash
+# lane_still_codex — 0 = no lane line, or the tool still says `codex` for the PR's head.
+lane_still_codex() {
+  _ln_body="$(gh pr view "$pr_number" --json body --jq '.body')" || return 1
+  _ln_id="$(printf '%s\n' "$_ln_body" | sed -n 's/^Review lane: codex (\(E[0-9]*-F[0-9]*\)).*/\1/p' | head -1)"
+  case "$_ln_body" in *"Review lane: codex"*) ;; *) return 0 ;; esac
+  [ -n "$_ln_id" ] || return 1
+  [ "$(git rev-parse HEAD)" = "$(gh pr view "$pr_number" --json headRefOid --jq '.headRefOid')" ] || return 1
+  [ "$(python3 .harness/tools/review-lane.py "$_ln_id")" = codex ]
+}
+```
+
+Non-zero ⇒ do not merge and do not hand back as green. Stop and report that the PR needs the
+internal Reviewer (`agents/orchestrator.md` → "Which reviewer"). On approval the line becomes
+`Review lane: internal`, and a re-run of this command continues from here.
+
 **Required CI gates BOTH terminal paths** (E99-F171). A `merge` verdict says the REVIEW is
 finished, nothing more: a clean or non-blocking round breaks out of the loop before step 6,
 so without a gate here the hand-back would post "all gates green" and write `handback`

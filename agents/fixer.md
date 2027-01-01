@@ -145,7 +145,8 @@ it — move it to `in-progress`, or re-stamp `autonomous: true` — before the B
 Use this for the rare fix a human wants to eyeball first. This **reuses the existing
 `autonomous` flag** — **no new approval mechanism**. (`sdd: false` features still bypass
 the four-file spec and `spec-ready` entirely; `autonomous` here governs only whether the
-fix runs immediately or parks at the gate — the Reviewer always runs once the Builder has.)
+fix runs immediately or parks at the gate — an independent review always follows the Builder: the
+Reviewer, or Codex on the PR when `tools/review-lane.py` says `codex`.)
 
 ## Brief-only intake — one inbox brief, never a spec (R10)
 

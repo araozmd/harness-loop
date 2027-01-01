@@ -445,12 +445,13 @@ A rejection costs a full round, so only these earn one:
 2. **A false statement someone relies on**: user-facing, legal or operational text that is
    not true, or a comment or doc that claims a protection the code does not have.
 3. **Security, privacy or data loss.**
-4. **An unpinned protection**: a mutation that removes a guard from item 3, or a gate that
-   can pass without checking, and the suite stays green.
-5. **A failed check**: a red gate, an `R-id` with no passing test, or a check above whose
-   exit code says reject.
+4. **An unpinned protection**: a mutation that removes a guard from item 3, or makes a
+   gate pass when it should fail, and the suite stays green.
+5. **A failed check**: a red gate, an `R-id` with no passing test, or any check above that
+   says reject.
 
-Everything else is a **note**: any other surviving mutant, an imprecise comment, naming, a
+This list decides the verdict. Over-claiming prose (3c) blocks when it is item 2. A subjective
+threshold blocks when the spec or brief sets it. Everything else is a **note**: any other surviving mutant, an imprecise comment, naming, a
 test you would have written differently. List notes in the verdict, one line each, and
 approve. A note is not a rejection, a board row or a reason for another round. The Builder
 fixes one only while already fixing a blocker.
@@ -458,8 +459,8 @@ fixes one only while already fixing a blocker.
 **Aim mutations at items 1, 3 and 4.** Do not mutate every line to see what survives.
 
 **Round 2 and later are narrow.** Read your previous `review.md`. Check that each blocker is
-fixed, and review only the diff since the commit you rejected. Raise something new only if
-that diff caused it or it is on the list above. The full gate still runs on the tree you
+fixed, and review only the diff since the commit you rejected. Do not search the rest again.
+If you still come across an item 1 or 3 defect there, raise it. The full gate still runs on the tree you
 approve.
 
 ## Verdict
