@@ -66,6 +66,20 @@ fresh; config true '    - "^src/author"'; on_main
 check "review.risk_paths adds a project path" '[ "$(lane E99-F01)" = internal ] && grep -q "matches review.risk_paths" "$T/why"'
 fresh; config true '    - "("'; on_main
 check "a broken risk pattern is internal" '[ "$(lane E99-F01)" = internal ] && grep -q "could not decide" "$T/why"'
+while read -r want entry; do
+  fresh; echo "    - $entry" > "$T/entry"
+  printf 'pr_loop:\n  enabled: true\nreview:\n  risk_paths:\n' > harness.config.yaml; cat "$T/entry" >> harness.config.yaml; on_main
+  check "risk_paths entry $entry: $want" '[ "$(lane E99-F01)" = internal ] && grep -q "$want" "$T/why"'
+done <<'EOF'
+matches "^src/author\\.ts$"
+matches '^src/author\.ts$'   # note
+matches ^src/author\.ts$   # note
+cannot "^src/author" junk
+cannot [src]
+could "^src/author\.ts$"
+EOF
+fresh; printf 'pr_loop:\n  enabled: true\nreview: {risk_paths: ["^src"]}\n' > harness.config.yaml; on_main
+check "an inline review block is refused, not ignored" '[ "$(lane E99-F01)" = internal ] && grep -q "must be a block" "$T/why"'
 fresh; printf 'pr_loop:\n  enabled: true\nreview:\n  risk_paths: ["^src"]\n' > harness.config.yaml; on_main
 check "an inline risk_paths list is refused, not ignored" '[ "$(lane E99-F01)" = internal ] && grep -q "must be a block list" "$T/why"'
 fresh; printf 'pr_loop:\n  enabled: true\n' > harness.config.yaml; on_main

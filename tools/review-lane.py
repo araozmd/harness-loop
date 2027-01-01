@@ -91,9 +91,26 @@ def pr_loop_on(lines):
     return False
 
 
+def scalar(raw):
+    """One YAML list value. Raises ValueError on a form or an escape it cannot read."""
+    if raw.startswith('"'):
+        m = re.fullmatch(r'("(?:[^"\\]|\\.)*")(\s+#.*)?', raw)
+        val = json.loads(m.group(1)) if m else ""      # the JSON escapes are YAML's too
+    elif raw.startswith("'"):
+        m = re.fullmatch(r"'((?:[^']|'')*)'(\s+#.*)?", raw)
+        val = m.group(1).replace("''", "'") if m else ""
+    else:
+        val = "" if raw[:1] in "[{&*!|>#" else re.sub(r"\s+#.*$", "", raw)
+    if not val:
+        raise ValueError("review.risk_paths has an entry it cannot read: %s" % raw)
+    return val
+
+
 def risk_paths(lines):
     """`review.risk_paths` as a block list of regexes. Raises ValueError on any other shape."""
     out, on = [], False
+    if any(re.match(r"review:\s*[^\s#]", line) for line in lines):
+        raise ValueError("review must be a block")
     for line in config_block(lines, "review"):
         m = re.match(r"\s+risk_paths:\s*(.*)$", line)
         if m:
@@ -104,12 +121,7 @@ def risk_paths(lines):
             continue
         m = re.match(r"\s+-\s+(.*)$", line)
         if on and m:
-            raw = m.group(1).strip()
-            q = re.match(r"\"([^\"]*)\"|'([^']*)'", raw)
-            val = (q.group(1) or q.group(2) or "") if q else re.sub(r"\s+#.*$", "", raw)
-            if not val:
-                raise ValueError("review.risk_paths has an empty entry")
-            out.append(re.compile(val))
+            out.append(re.compile(scalar(m.group(1).strip())))
         else:
             on = False
     return out
