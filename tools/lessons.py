@@ -125,7 +125,8 @@ def main():
     for i, (bag, (n, text)) in enumerate(zip(bags, found)):
         core = "[core]" in text.splitlines()[0]
         # Rare shared words count most; the length term stops an essay winning on bulk.
-        score = sum(math.log(len(found) / seen[w]) for w in bag & query) / math.sqrt(20 + len(bag))
+        # 1 + N: a word that every entry has still counts as a match.
+        score = sum(math.log((1 + len(found)) / seen[w]) for w in bag & query) / math.sqrt(20 + len(bag))
         if core or score > 0:
             ranked.append((not core, -score, -i, n, text))
     ranked.sort()

@@ -121,6 +121,10 @@ check "leaves out what does not match" '! grep -qE "zebra|walrus|Giraffe" "$T/o"
 check "matches on the inbox brief, whole entry" 'les E99-F03 | grep -q "stripe when the herd"'
 check "a section keeps its own bullets" 'les --text giraffe | grep -q "Necks are long. - a plain bullet"'
 check "a long entry is cut and says where the rest is" 'les --text walrus | grep "walrus" > "$T/o"; [ "$(wc -w < "$T/o")" -le 95 ] && grep -q "lessons.md:11)" "$T/o"'
+cp progress/lessons.md "$T/ledger"; echo "- [2026-01-01 a] The zebra parser drops a stripe." > progress/lessons.md
+check "a ledger with one lesson still matches" 'les --text zebra | grep -q stripe'
+check "a ledger with one lesson still leaves out what does not match" '! les --text walrus | grep -q stripe'
+cp "$T/ledger" progress/lessons.md
 check "the budget holds" '[ "$(les --text "zebra calendar giraffe walrus" --words 20 | wc -w)" -le 20 ]'
 check "a bad id is a usage error" 'les nonsense >/dev/null; [ $? -eq 4 ]'
 
